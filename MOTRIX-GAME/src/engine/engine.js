@@ -474,7 +474,7 @@ export function getBest() {
 // GAME RESULTS
 // ==========================================
 
-function finishGame() {
+export function finishGame() {
   if (!running) return
 
   running = false
@@ -561,8 +561,9 @@ export function startGame(id, game, difficulty = 'medium') {
   effects.length = 0
 
   elapsed = 0
-  gameTime = 45
-  lastTime = 0
+gameTime = currentGame.untimed ? Infinity : 45
+G.time = currentGame.untimed ? 0 : 45
+lastTime = 0
 
   currentGame.init?.()
 
@@ -588,13 +589,19 @@ function gameLoop(timestamp) {
   lastTime = timestamp
 
   elapsed += dt
-  gameTime = Math.max(0, gameTime - dt)
 
+if (currentGame.untimed) {
+  G.time = Math.floor(elapsed)
+} else {
+  gameTime = Math.max(0, gameTime - dt)
   G.time = Math.ceil(gameTime)
+}
   G.power = Math.max(0, G.power - dt)
   G.shake = Math.max(0, G.shake - dt)
 
   currentGame.update?.(dt)
+
+if (!running || !currentGame) return
 
   X.save()
 

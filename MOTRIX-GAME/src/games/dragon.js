@@ -1,984 +1,1826 @@
 
 import {
   X, W, H, M, G,
-  add, burst, confetti, ring, glow, star, txt, sfx
+  add, burst, confetti, glow, sfx
 } from '../engine/engine'
 
-const rand = (a, b) => a + Math.random() * (b - a)
-const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
+// ==========================================
+// DRAGON QUEST - ENCHANTED SKY KINGDOM
+// ==========================================
 
-const player = {
-  x: 180,
-  y: H / 2,
+const TAU = Math.PI * 2
+
+// ==========================================
+// DIFFICULTY SETTINGS
+// ==========================================
+
+const DIFFICULTY = {
+  slow: {
+    speed: 0.75,
+    spawn: 1.25,
+    gemChance: 0.70,
+    bonusChance: 0.20,
+    wave: 10,
+    penalty: 5,
+    protection: 2
+  },
+
+  medium: {
+    speed: 1.35,
+    spawn: 0.80,
+    gemChance: 0.52,
+    bonusChance: 0.13,
+    wave: 40,
+    penalty: 8,
+    protection: 1.5
+  },
+
+  fast: {
+    speed: 1.95,
+    spawn: 0.48,
+    gemChance: 0.35,
+    bonusChance: 0.10,
+    wave: 85,
+    penalty: 12,
+    protection: 1
+  }
+}
+
+const dragon = {
+  x: 480,
+  y: 300,
+  face: 1,
   invincible: 0
 }
 
-let gems = []
-let enemies = []
-let shots = []
-let enemyShots = []
-let powerups = []
+let objects = []
+let fireballs = []
+let particles = []
 
+let time = 0
 let spawnTimer = 0
-let enemyTimer = 0
-let powerTimer = 0
-let boss = null
+let gems = 0
+let monsters = 0
 let lives = 3
-let collected = 0
-let defeated = 0
-let gameOver = false
-let victory = false
-let elapsed = 0
-let backgroundOffset = 0
-let message = 'LET THE ADVENTURE BEGIN!'
-let messageTimer = 2
-let shieldTime = 0
-let magnetTime = 0
-let fireCooldown = 0
-let shake = 0
+let message = ''
+let messageTime = 0
 
-const COLOURS = [
-  '#55e8ff',
-  '#ffdf58',
-  '#ff78d0',
-  '#9d8cff',
-  '#76f59a'
-]
+// ==========================================
+// DRAWING UTILITIES
+// ==========================================
 
-function circle(x, y, r, colour) {
-  X.fillStyle = colour
+function random(n) {
+  const v =
+    Math.sin(n * 127.1 + 311.7) *
+    43758.5453
+
+  return v - Math.floor(v)
+}
+
+function gradient(x, y, x2, y2, colors) {
+  const g = X.createLinearGradient(
+    x, y, x2, y2
+  )
+
+  colors.forEach((color, i) => {
+    g.addColorStop(
+      i / (colors.length - 1),
+      color
+    )
+  })
+
+  return g
+}
+
+function circle(x, y, r, color) {
   X.beginPath()
-  X.arc(x, y, r, 0, Math.PI * 2)
+  X.arc(x, y, Math.max(0, r), 0, TAU)
+  X.fillStyle = color
   X.fill()
 }
 
-function rounded(x, y, w, h, r, colour) {
-  X.fillStyle = colour
+function ellipse(x, y, rx, ry, color) {
+  X.beginPath()
+  X.ellipse(x, y, rx, ry, 0, 0, TAU)
+  X.fillStyle = color
+  X.fill()
+}
+
+function rounded(x, y, w, h, r, color, border) {
   X.beginPath()
   X.roundRect(x, y, w, h, r)
-  X.fill()
-}
-
-function showMessage(text, duration = 1.3) {
-  message = text
-  messageTimer = duration
-}
-
-function drawDragon(x, y, t) {
-  X.save()
-  X.translate(x, y)
-
-  const flap = Math.sin(t * 12) * 0.45
-
-  // Tail
-  X.strokeStyle = '#8b4bd6'
-  X.lineWidth = 13
-  X.lineCap = 'round'
-  X.beginPath()
-  X.moveTo(-27, 8)
-  X.quadraticCurveTo(-58, 25, -70, 0)
-  X.stroke()
-
-  // Tail tip
-  X.fillStyle = '#ffcf5a'
-  X.beginPath()
-  X.moveTo(-69, 0)
-  X.lineTo(-83, -10)
-  X.lineTo(-79, 8)
-  X.lineTo(-91, 16)
-  X.closePath()
+  X.fillStyle = color
   X.fill()
 
-  // Back wing
-  X.save()
-  X.translate(-5, -17)
-  X.rotate(-0.25 + flap)
-  X.fillStyle = '#b78cff'
-  X.beginPath()
-  X.moveTo(0, 0)
-  X.quadraticCurveTo(-20, -48, -56, -55)
-  X.quadraticCurveTo(-49, -20, -25, 9)
-  X.closePath()
-  X.fill()
-
-  X.strokeStyle = '#8752c9'
-  X.lineWidth = 3
-  X.beginPath()
-  X.moveTo(0, 0)
-  X.lineTo(-45, -43)
-  X.moveTo(-10, -4)
-  X.lineTo(-42, -18)
-  X.stroke()
-  X.restore()
-
-  // Body
-  circle(0, 0, 29, '#8b50d5')
-  circle(5, 8, 19, '#f5b96d')
-
-  // Front wing
-  X.save()
-  X.translate(0, -15)
-  X.rotate(-0.15 - flap)
-  X.fillStyle = '#d1aaff'
-  X.beginPath()
-  X.moveTo(0, 0)
-  X.quadraticCurveTo(20, -45, 55, -48)
-  X.quadraticCurveTo(49, -12, 23, 13)
-  X.closePath()
-  X.fill()
-
-  X.strokeStyle = '#9a6ad9'
-  X.lineWidth = 3
-  X.beginPath()
-  X.moveTo(0, 0)
-  X.lineTo(44, -38)
-  X.moveTo(12, 3)
-  X.lineTo(42, -12)
-  X.stroke()
-  X.restore()
-
-  // Head
-  circle(25, -12, 23, '#9d61e6')
-  circle(42, -7, 13, '#f5b96d')
-
-  // Horns
-  X.fillStyle = '#ffdb70'
-  X.beginPath()
-  X.moveTo(12, -29)
-  X.lineTo(5, -48)
-  X.lineTo(24, -34)
-  X.fill()
-
-  X.beginPath()
-  X.moveTo(32, -31)
-  X.lineTo(35, -49)
-  X.lineTo(44, -29)
-  X.fill()
-
-  // Eye
-  circle(33, -17, 5, '#ffffff')
-  circle(35, -17, 2.5, '#25203a')
-
-  // Nostril
-  circle(51, -7, 2, '#663a99')
-
-  // Feet
-  circle(-12, 24, 7, '#7541b8')
-  circle(12, 24, 7, '#7541b8')
-
-  // Spikes
-  X.fillStyle = '#ffcf5a'
-  for (let i = 0; i < 4; i++) {
-    X.beginPath()
-    X.moveTo(-17 + i * 12, -22)
-    X.lineTo(-12 + i * 12, -34)
-    X.lineTo(-5 + i * 12, -20)
-    X.fill()
-  }
-
-  X.restore()
-}
-
-function drawGem(gem) {
-  X.save()
-  X.translate(gem.x, gem.y)
-  X.rotate(gem.spin)
-
-  glow(0, 0, 25, '80,220,255', 0.3)
-
-  X.fillStyle = gem.colour
-  X.beginPath()
-  X.moveTo(0, -gem.r)
-  X.lineTo(gem.r, -5)
-  X.lineTo(gem.r * 0.65, gem.r)
-  X.lineTo(-gem.r * 0.65, gem.r)
-  X.lineTo(-gem.r, -5)
-  X.closePath()
-  X.fill()
-
-  X.fillStyle = 'rgba(255,255,255,0.65)'
-  X.beginPath()
-  X.moveTo(0, -gem.r + 5)
-  X.lineTo(7, -4)
-  X.lineTo(-5, 3)
-  X.closePath()
-  X.fill()
-
-  X.restore()
-}
-
-function drawEnemy(enemy) {
-  X.save()
-  X.translate(enemy.x, enemy.y)
-
-  if (enemy.type === 'bat') {
-    const flap = Math.sin(enemy.phase * 9) * 12
-
-    X.fillStyle = '#55416e'
-    X.beginPath()
-    X.moveTo(-10, 0)
-    X.lineTo(-35, -flap)
-    X.lineTo(-29, 13)
-    X.lineTo(-9, 10)
-    X.closePath()
-    X.fill()
-
-    X.beginPath()
-    X.moveTo(10, 0)
-    X.lineTo(35, -flap)
-    X.lineTo(29, 13)
-    X.lineTo(9, 10)
-    X.closePath()
-    X.fill()
-
-    circle(0, 0, 15, '#72528f')
-    circle(-5, -3, 3, '#ffef78')
-    circle(5, -3, 3, '#ffef78')
-    circle(-5, -3, 1.5, '#241b32')
-    circle(5, -3, 1.5, '#241b32')
-  } else {
-    // Slime monster
-    circle(0, 0, enemy.r, '#4fca83')
-    circle(-7, -3, 4, '#ffffff')
-    circle(7, -3, 4, '#ffffff')
-    circle(-7, -3, 2, '#25384a')
-    circle(7, -3, 2, '#25384a')
-
-    X.strokeStyle = '#176d4b'
-    X.lineWidth = 2
-    X.beginPath()
-    X.arc(0, 5, 7, 0.2, Math.PI - 0.2)
+  if (border) {
+    X.strokeStyle = border
+    X.lineWidth = 1.3
     X.stroke()
   }
+}
+
+function polygon(points, color, border) {
+  X.beginPath()
+
+  points.forEach(([x, y], i) => {
+    if (i === 0) X.moveTo(x, y)
+    else X.lineTo(x, y)
+  })
+
+  X.closePath()
+  X.fillStyle = color
+  X.fill()
+
+  if (border) {
+    X.strokeStyle = border
+    X.lineWidth = 1.5
+    X.stroke()
+  }
+}
+
+function text(
+  value, x, y,
+  size = 16,
+  color = '#ffffff',
+  weight = 700
+) {
+  X.save()
+
+  X.font =
+    `${weight} ${size}px "Trebuchet MS", sans-serif`
+
+  X.textAlign = 'center'
+  X.textBaseline = 'middle'
+  X.fillStyle = color
+  X.fillText(value, x, y)
 
   X.restore()
 }
 
-function drawBoss() {
-  if (!boss) return
+function sparkle(x, y, r, color) {
+  polygon([
+    [x, y - r],
+    [x + r * .2, y - r * .2],
+    [x + r, y],
+    [x + r * .2, y + r * .2],
+    [x, y + r],
+    [x - r * .2, y + r * .2],
+    [x - r, y],
+    [x - r * .2, y - r * .2]
+  ], color)
+}
 
+function starShape(x, y, r, color) {
+  const points = []
+
+  for (let i = 0; i < 10; i++) {
+    const a =
+      -Math.PI / 2 + i * Math.PI / 5
+
+    const d =
+      i % 2 ? r * .45 : r
+
+    points.push([
+      x + Math.cos(a) * d,
+      y + Math.sin(a) * d
+    ])
+  }
+
+  polygon(points, color, '#fff3c1')
+}
+
+function panel(x, y, w, h) {
+  rounded(
+    x, y, w, h, 13,
+    'rgba(30,30,65,.84)',
+    'rgba(255,255,255,.22)'
+  )
+}
+
+// ==========================================
+// SOFT CLOUDS
+// ==========================================
+
+function cloud(x, y, scale, alpha = .4) {
   X.save()
-  X.translate(boss.x, boss.y)
 
-  const pulse = Math.sin(elapsed * 5) * 5
+  X.translate(x, y)
+  X.scale(scale, scale)
+  X.globalAlpha *= alpha
 
-  glow(0, 0, 85, '180,60,255', 0.35)
-  circle(0, 0, 57 + pulse * 0.2, '#54316f')
-  circle(-24, -12, 13, '#a95ce8')
-  circle(24, -12, 13, '#a95ce8')
-  circle(-18, -8, 5, '#ffec69')
-  circle(18, -8, 5, '#ffec69')
+  const color = gradient(
+    0, -40, 0, 30,
+    ['#ffffff', '#c7c4ec']
+  )
 
-  // Mouth
-  X.fillStyle = '#24152f'
-  X.beginPath()
-  X.ellipse(0, 22, 23, 13, 0, 0, Math.PI * 2)
-  X.fill()
-
-  // Horns
-  X.fillStyle = '#ffcb62'
-  X.beginPath()
-  X.moveTo(-35, -42)
-  X.lineTo(-58, -78)
-  X.lineTo(-12, -48)
-  X.fill()
-
-  X.beginPath()
-  X.moveTo(35, -42)
-  X.lineTo(58, -78)
-  X.lineTo(12, -48)
-  X.fill()
+  ellipse(-60, 10, 65, 22, color)
+  ellipse(-25, -8, 50, 35, color)
+  ellipse(20, -20, 55, 43, color)
+  ellipse(65, 0, 45, 29, color)
+  ellipse(10, 18, 100, 22, color)
 
   X.restore()
 }
 
-function spawnGem(hard) {
-  gems.push({
-    x: W + 35,
-    y: rand(95, H - 100),
-    r: rand(13, 19),
-    colour: COLOURS[Math.floor(Math.random() * COLOURS.length)],
-    speed: rand(hard ? 190 : 135, hard ? 260 : 190),
-    spin: 0,
-    points: Math.random() < 0.12 ? 30 : 10,
-    dead: false
-  })
-}
+// ==========================================
+// FANTASY MOUNTAINS
+// ==========================================
 
-function spawnEnemy(hard) {
-  const type = Math.random() < (hard ? 0.58 : 0.7) ? 'bat' : 'slime'
+function mountains(base, height, color, seed) {
+  const points = [[0, H]]
 
-  enemies.push({
-    type,
-    x: W + 55,
-    y: rand(100, H - 100),
-    r: type === 'bat' ? 19 : 23,
-    hp: type === 'slime' ? 2 : 1,
-    speed: rand(hard ? 210 : 140, hard ? 290 : 205),
-    phase: Math.random() * 6,
-    dead: false
-  })
-}
-
-function spawnPowerup() {
-  const type = Math.random() < 0.5 ? 'shield' : 'magnet'
-
-  powerups.push({
-    type,
-    x: W + 35,
-    y: rand(130, H - 130),
-    r: 20,
-    speed: 150,
-    phase: Math.random() * 6,
-    dead: false
-  })
-}
-
-function shoot(x, y) {
-  const dx = x - player.x
-  const dy = y - player.y
-  const length = Math.hypot(dx, dy) || 1
-
-  shots.push({
-    x: player.x + 25,
-    y: player.y,
-    vx: dx / length * 560,
-    vy: dy / length * 560,
-    r: 9,
-    dead: false
-  })
-
-  sfx(620, 0.07, 'triangle')
-}
-
-function damagePlayer() {
-  if (player.invincible > 0) return
-
-  if (shieldTime > 0) {
-    burst(player.x, player.y, '#75eaff', 15)
-    showMessage('SHIELD BLOCKED IT!')
-    return
+  for (let x = 0; x <= W + 40; x += 40) {
+    points.push([
+      x,
+      base -
+      random(x + seed) * height -
+      Math.sin(x * .009 + seed) * 35
+    ])
   }
 
-  lives--
-  player.invincible = 1.5
-  shake = 0.35
+  points.push([W, H])
 
-  burst(player.x, player.y, '#ff7b8c', 18)
-  sfx(140, 0.2, 'sawtooth')
-
-  showMessage(lives > 0 ? 'WATCH OUT, DRAGON!' : 'OH NO!')
-
-  if (lives <= 0) {
-    gameOver = true
-  }
+  polygon(points, color)
 }
 
-function drawFloatingIsland(x, y, scale, index, t) {
+// ==========================================
+// ROYAL CASTLE
+// ==========================================
+
+function tower(x, y, w, h) {
+  const stone = gradient(
+    x, y, x + w, y,
+    ['#d7c9e6', '#f7e6df', '#b4a1d1']
+  )
+
+  rounded(
+    x, y - h,
+    w, h, 2,
+    stone
+  )
+
+  polygon([
+    [x - 6, y - h],
+    [x + w / 2, y - h - 34],
+    [x + w + 6, y - h]
+  ], gradient(
+    x, y - h - 34,
+    x + w, y - h,
+    ['#8c7bb9', '#554f91']
+  ))
+
+  rounded(
+    x + w / 2 - 5,
+    y - h + 15,
+    10, 19, 5,
+    '#65598d'
+  )
+
+  rounded(
+    x + w / 2 - 3,
+    y - h + 18,
+    6, 13, 3,
+    '#fce0a1'
+  )
+
+  circle(
+    x + w / 2,
+    y - h - 34,
+    3,
+    '#f7d58a'
+  )
+}
+
+function castle(x, y, scale) {
   X.save()
+
   X.translate(x, y)
   X.scale(scale, scale)
 
-  glow(0, 8, 110, '119,245,206', 0.12)
+  rounded(
+    -48, -65,
+    96, 65, 3,
+    gradient(
+      -48, -65, 48, 0,
+      ['#eee1eb', '#c4b2d9']
+    )
+  )
 
-  const rock = X.createLinearGradient(0, 0, 0, 100)
-  rock.addColorStop(0, '#9d71d6')
-  rock.addColorStop(1, '#51468d')
-  X.fillStyle = rock
-  X.beginPath()
-  X.moveTo(-78, -2)
-  X.quadraticCurveTo(-91, 13, -57, 34)
-  X.lineTo(-24, 56)
-  X.lineTo(-7, 86)
-  X.quadraticCurveTo(3, 99, 18, 75)
-  X.lineTo(57, 38)
-  X.quadraticCurveTo(91, 14, 78, -2)
-  X.closePath()
-  X.fill()
+  tower(-67, 0, 31, 105)
+  tower(36, 0, 31, 105)
+  tower(-18, -40, 36, 105)
 
-  for (const streamX of [-27, 24]) {
-    const water = X.createLinearGradient(streamX, 24, streamX + 10, 112)
-    water.addColorStop(0, 'rgba(125,238,255,0.8)')
-    water.addColorStop(1, 'rgba(125,238,255,0)')
-    X.strokeStyle = water
-    X.lineWidth = 8
-    X.lineCap = 'round'
-    X.beginPath()
-    X.moveTo(streamX, 27)
-    X.quadraticCurveTo(streamX + Math.sin(t * 2 + index) * 8, 65, streamX + 7, 108)
-    X.stroke()
-  }
+  rounded(
+    -13, -38,
+    26, 38, 13,
+    '#75618f'
+  )
 
-  const grass = X.createLinearGradient(0, -30, 0, 20)
-  grass.addColorStop(0, '#a4f09a')
-  grass.addColorStop(1, '#43b987')
-  X.fillStyle = grass
-  X.beginPath()
-  X.moveTo(-80, 0)
-  X.quadraticCurveTo(-44, -30, -9, -23)
-  X.quadraticCurveTo(34, -38, 80, 0)
-  X.quadraticCurveTo(37, 17, 0, 12)
-  X.quadraticCurveTo(-45, 20, -80, 0)
-  X.closePath()
-  X.fill()
-
-  X.fillStyle = '#d1ff9d'
-  for (let i = -4; i <= 4; i++) {
-    const bladeX = i * 15
-    X.beginPath()
-    X.moveTo(bladeX, 0)
-    X.lineTo(bladeX + Math.sin(t * 2 + i) * 4, -10 - (i % 3) * 3)
-    X.lineTo(bladeX + 4, 2)
-    X.fill()
-  }
-
-  if (index % 2 === 0) {
-    X.fillStyle = '#8b5a48'
-    X.fillRect(-34, -28, 8, 25)
-    X.fillStyle = '#69d58a'
-    X.beginPath()
-    X.arc(-30, -34, 17, 0, Math.PI * 2)
-    X.arc(-42, -27, 11, 0, Math.PI * 2)
-    X.arc(-19, -26, 11, 0, Math.PI * 2)
-    X.fill()
-  } else {
-    X.fillStyle = '#f6dcff'
-    X.fillRect(-13, -47, 26, 34)
-    X.fillStyle = '#ffe27a'
-    X.beginPath()
-    X.moveTo(-18, -46)
-    X.lineTo(0, -61)
-    X.lineTo(18, -46)
-    X.closePath()
-    X.fill()
-    X.fillStyle = '#8d64bb'
-    X.fillRect(-4, -29, 8, 16)
-    X.fillRect(-9, -39, 5, 6)
-    X.fillRect(4, -39, 5, 6)
+  for (let i = -30; i <= 30; i += 30) {
+    rounded(
+      i - 5, -59,
+      10, 16, 5,
+      '#f7dca2'
+    )
   }
 
   X.restore()
 }
 
-function drawBackground(t) {
-  const sky = X.createLinearGradient(0, 0, 0, H)
-  sky.addColorStop(0, '#263d91')
-  sky.addColorStop(0.42, '#615cc5')
-  sky.addColorStop(0.76, '#b678cc')
-  sky.addColorStop(1, '#ffb49e')
+// ==========================================
+// FLOATING ISLANDS
+// ==========================================
 
-  X.fillStyle = sky
-  X.fillRect(0, 0, W, H)
+function island(x, y, scale, t, hasCastle) {
+  X.save()
 
-  glow(180, 175, 340, '89,234,255', 0.18)
-  glow(820, 190, 390, '255,125,208', 0.17)
+  X.translate(
+    x,
+    y + Math.sin(t * .35 + x) * 5
+  )
+
+  X.scale(scale, scale)
+
+  polygon([
+    [-120, 0],
+    [-83, 47],
+    [-40, 82],
+    [-5, 142],
+    [40, 95],
+    [85, 44],
+    [120, 0]
+  ], gradient(
+    -100, 0, 70, 140,
+    ['#a29acb', '#777cae', '#535d8c']
+  ))
+
+  polygon([
+    [-120, 0],
+    [-40, 82],
+    [-5, 142],
+    [-38, 0]
+  ], '#b5a9d244')
+
+  polygon([
+    [35, 0],
+    [-5, 142],
+    [85, 44],
+    [120, 0]
+  ], '#464f8055')
+
+  // Waterfall
 
   X.save()
+
+  X.globalAlpha *= .6
+  X.strokeStyle = '#b8edff'
+  X.lineWidth = 9
   X.lineCap = 'round'
-  for (let i = 0; i < 3; i++) {
-    X.globalAlpha = 0.18
-    X.strokeStyle = ['#7df4e1', '#c4a0ff', '#ffb0dd'][i]
-    X.lineWidth = 34 - i * 6
-    X.beginPath()
-    X.moveTo(-80, 195 + i * 43)
-    X.bezierCurveTo(
-      170, 95 + i * 44 + Math.sin(t * 0.5 + i) * 25,
-      510, 270 + i * 24 + Math.cos(t * 0.4 + i) * 22,
-      W + 90, 115 + i * 74
-    )
-    X.stroke()
-  }
-  X.restore()
 
-  glow(780, 108, 92, '255,231,155', 0.35)
-  const moon = X.createRadialGradient(765, 93, 4, 780, 108, 43)
-  moon.addColorStop(0, '#fff8d5')
-  moon.addColorStop(1, '#ffd67a')
-  X.fillStyle = moon
   X.beginPath()
-  X.arc(780, 108, 39, 0, Math.PI * 2)
-  X.fill()
+  X.moveTo(65, 0)
 
-  X.strokeStyle = 'rgba(255,236,190,0.65)'
-  X.lineWidth = 3
-  X.beginPath()
-  X.ellipse(780, 108, 67, 15, -0.22, 0, Math.PI * 2)
+  X.bezierCurveTo(
+    70, 38,
+    45, 90,
+    58, 148
+  )
+
   X.stroke()
 
-  for (let i = 0; i < 48; i++) {
-    const x = ((i * 137 - backgroundOffset * 0.08) % W + W) % W
-    const y = (i * 71) % 390
-    const twinkle = 1 + (Math.sin(t * 3 + i) + 1) * 1.1
-    circle(x, y, twinkle, i % 4 === 0 ? '#fff1aa' : '#f8f2ff')
+  X.strokeStyle = '#e3faff'
+  X.lineWidth = 3
+  X.stroke()
 
-    if (i % 12 === 0) {
-      star(x, y, 5 + twinkle, t + i)
-      X.fillStyle = 'rgba(255,245,205,0.8)'
-      X.fill()
-    }
+  X.restore()
+
+  // Island surface
+
+  ellipse(
+    0, 0,
+    120, 25,
+    gradient(
+      0, -25, 0, 25,
+      ['#b4dcb8', '#75b6a5', '#518d91']
+    )
+  )
+
+  ellipse(
+    0, -7,
+    106, 16,
+    '#b9ddbd'
+  )
+
+  // Trees
+
+  for (let i = 0; i < 5; i++) {
+    const tx = -95 + i * 45
+
+    rounded(
+      tx - 2, -27,
+      4, 25, 2,
+      '#917c8a'
+    )
+
+    ellipse(
+      tx, -31,
+      12, 18,
+      '#78b5a0'
+    )
+
+    ellipse(
+      tx - 3, -37,
+      8, 12,
+      '#a7d6b4'
+    )
   }
 
-  X.fillStyle = 'rgba(245,224,255,0.16)'
-  for (let i = 0; i < 4; i++) {
-    const x = i * 300 + Math.sin(t * 0.25 + i) * 15 - 60
-    const y = 327 + i % 2 * 26
-    X.beginPath()
-    X.ellipse(x, y, 105, 19, 0, 0, Math.PI * 2)
-    X.fill()
+  if (hasCastle) {
+    castle(0, -12, .78)
   }
 
-  for (let i = 0; i < 4; i++) {
-    const span = W + 220
-    const x = ((i * 285 - backgroundOffset * 0.22) % span + span) % span - 110
-    const y = 418 + Math.sin(i * 2 + t * 0.45) * 12
-    const scale = 0.66 + (i % 3) * 0.08
-    drawFloatingIsland(x, y, scale, i, t)
-  }
-
-  for (let i = 0; i < 12; i++) {
-    const x = (i * 83 + Math.sin(t * 0.8 + i) * 20 + W) % W
-    const y = (i * 47 + t * 13) % 370
-    const size = 8 + (i % 3) * 3
-
-    glow(x, y, size * 2, '255,230,151', 0.24)
-    star(x, y, size, t + i)
-    X.fillStyle = '#fff2a8'
-    X.fill()
-  }
+  X.restore()
 }
 
+// ==========================================
+// ENCHANTED SKY BACKGROUND
+// ==========================================
+
+function background(t) {
+  X.save()
+
+  X.fillStyle = gradient(
+    0, 0, 0, H,
+    [
+      '#263656',
+      '#596b9e',
+      '#a89bc9',
+      '#e6b6bc',
+      '#f5d3b1'
+    ]
+  )
+
+  X.fillRect(0, 0, W, H)
+
+  // Warm sunset lighting
+
+  const sunlight = X.createRadialGradient(
+    W * .78, H * .47, 10,
+    W * .78, H * .47, 260
+  )
+
+  sunlight.addColorStop(0, '#fff0c477')
+  sunlight.addColorStop(.5, '#ffd7b533')
+  sunlight.addColorStop(1, '#ffd7b500')
+
+  X.fillStyle = sunlight
+  X.fillRect(0, 0, W, H)
+
+  // Distant moon
+
+  circle(
+    W * .79,
+    H * .27,
+    43,
+    '#fff0d3bb'
+  )
+
+  circle(
+    W * .79,
+    H * .27,
+    37,
+    '#fff4dc'
+  )
+
+  // Mountain layers
+
+  mountains(
+    H - 100, 140,
+    '#8589b555', 20
+  )
+
+  mountains(
+    H - 50, 110,
+    '#777fa755', 60
+  )
+
+  mountains(
+    H + 15, 90,
+    '#696e9855', 90
+  )
+
+  // Moving clouds
+
+  for (let i = 0; i < 7; i++) {
+    const x =
+      ((i * 190 - t * 4) % (W + 260)
+      + W + 260) % (W + 260) - 130
+
+    cloud(
+      x,
+      190 + i % 3 * 100,
+      .55 + i % 3 * .15,
+      .15
+    )
+  }
+
+  // Distant floating kingdoms
+
+  X.save()
+  X.globalAlpha = .46
+
+  island(120, 445, .72, t, true)
+  island(480, 485, .48, t, false)
+  island(W - 105, 420, .85, t, true)
+
+  X.restore()
+
+  cloud(70, H - 12, 1.3, .35)
+  cloud(W - 80, H + 5, 1.4, .35)
+
+  // Subtle ambient particles
+
+  for (let i = 0; i < 24; i++) {
+    const x =
+      (random(i + 100) * W + t * 3) % W
+
+    const y =
+      random(i + 300) * H
+
+    circle(
+      x, y,
+      1 + random(i) * .8,
+      `rgba(255,245,230,${.12 + .1 * Math.sin(t + i)})`
+    )
+  }
+
+  X.restore()
+}
+
+// ==========================================
+// DRAGON WINGS
+// ==========================================
+
+function drawWing(t, far = false) {
+  X.save()
+
+  X.translate(-12, -8)
+  X.rotate(Math.sin(t * 8) * .22)
+
+  if (far) {
+    X.globalAlpha *= .65
+    X.scale(.83, .83)
+  }
+
+  const wing = gradient(
+    -70, -65, 10, 0,
+    ['#e6c7ff', '#b18be9', '#805bb8']
+  )
+
+  X.beginPath()
+  X.moveTo(8, 8)
+
+  X.bezierCurveTo(
+    -15, -30,
+    -45, -66,
+    -74, -62
+  )
+
+  X.quadraticCurveTo(
+    -65, -36,
+    -47, -19
+  )
+
+  X.quadraticCurveTo(
+    -40, -30,
+    -26, -8
+  )
+
+  X.quadraticCurveTo(
+    -12, -17,
+    8, 8
+  )
+
+  X.closePath()
+  X.fillStyle = wing
+  X.fill()
+
+  X.strokeStyle = '#7651a8'
+  X.lineWidth = 2
+  X.stroke()
+
+  // Wing membranes
+
+  X.strokeStyle = '#805bb8aa'
+  X.lineWidth = 2
+
+  for (const [wx, wy] of [
+    [-74, -62],
+    [-47, -19],
+    [-26, -8]
+  ]) {
+    X.beginPath()
+    X.moveTo(8, 8)
+    X.quadraticCurveTo(-18, -15, wx, wy)
+    X.stroke()
+  }
+
+  X.restore()
+}
+
+// ==========================================
+// PLAYER DRAGON
+// ==========================================
+
+function drawDragon(x, y, face, t) {
+  X.save()
+
+  X.translate(x, y)
+  X.scale(face, 1)
+
+  if (dragon.invincible > 0) {
+    X.globalAlpha =
+      .65 + Math.sin(t * 22) * .25
+  }
+
+  glow(
+    0, 0,
+    58,
+    '200,170,255',
+    .25
+  )
+
+  drawWing(t + .3, true)
+
+  // Curved tail
+
+  X.beginPath()
+  X.moveTo(-20, 10)
+
+  X.bezierCurveTo(
+    -45, 25,
+    -66, 28,
+    -79, 8 + Math.sin(t * 6) * 5
+  )
+
+  X.strokeStyle = gradient(
+    -80, 0, -20, 20,
+    ['#aa85d9', '#7955b5']
+  )
+
+  X.lineWidth = 13
+  X.lineCap = 'round'
+  X.stroke()
+
+  polygon([
+    [-91, -4],
+    [-72, 7],
+    [-88, 19]
+  ], '#f7d58c')
+
+  // Body
+
+  ellipse(
+    -8, 8,
+    32, 25,
+    gradient(
+      -30, -20, 25, 30,
+      ['#d2b0f6', '#a17ad8', '#7754b1']
+    )
+  )
+
+  // Golden belly
+
+  ellipse(
+    1, 17,
+    19, 17,
+    gradient(
+      0, 0, 0, 35,
+      ['#fff0bc', '#e8b775']
+    )
+  )
+
+  X.strokeStyle = '#d2a46b88'
+  X.lineWidth = 1.5
+
+  for (let i = 0; i < 3; i++) {
+    X.beginPath()
+
+    X.moveTo(
+      -12,
+      10 + i * 7
+    )
+
+    X.quadraticCurveTo(
+      0, 16 + i * 7,
+      13, 10 + i * 7
+    )
+
+    X.stroke()
+  }
+
+  // Feet
+
+  ellipse(-20, 30, 10, 7, '#7755ad')
+  ellipse(9, 30, 10, 7, '#8c66c4')
+
+  drawWing(t)
+
+  // Back spikes
+
+  for (let i = 0; i < 4; i++) {
+    const sx = -27 + i * 12
+
+    polygon([
+      [sx - 6, -13],
+      [sx, -27 - i * 2],
+      [sx + 6, -13]
+    ], '#f4ce80')
+  }
+
+  // Head
+
+  ellipse(
+    22, -10,
+    26, 25,
+    gradient(
+      10, -35, 40, 15,
+      ['#d9bdf8', '#a77cdb', '#8a63c5']
+    )
+  )
+
+  // Horns
+
+  polygon([
+    [5, -27],
+    [4, -46],
+    [18, -32]
+  ], '#f8dda0')
+
+  polygon([
+    [23, -32],
+    [29, -48],
+    [35, -27]
+  ], '#f8dda0')
+
+  // Muzzle
+
+  ellipse(
+    40, 1,
+    20, 15,
+    gradient(
+      25, -10, 50, 15,
+      ['#fff0c1', '#eac080']
+    )
+  )
+
+  // Eye
+
+  ellipse(29, -17, 10, 12, '#ffffff')
+  ellipse(33, -16, 5, 7, '#352a50')
+  circle(35, -20, 2.4, '#ffffff')
+
+  // Nose and cheek
+
+  circle(51, -2, 2.6, '#a17b64')
+  ellipse(23, 1, 6, 3, '#eea3bb99')
+
+  // Smile
+
+  X.beginPath()
+  X.moveTo(35, 8)
+  X.quadraticCurveTo(44, 14, 50, 7)
+  X.strokeStyle = '#a47765'
+  X.lineWidth = 1.8
+  X.stroke()
+
+  X.restore()
+}
+
+// ==========================================
+// GREEN COLLECTIBLE GEM
+// ==========================================
+
+function drawGem(x, y, t) {
+  X.save()
+
+  X.translate(x, y)
+  X.rotate(Math.sin(t * 2) * .12)
+
+  glow(
+    0, 0,
+    43,
+    '70,255,190',
+    .35
+  )
+
+  polygon([
+    [-22, -7],
+    [-12, -20],
+    [12, -20],
+    [22, -7],
+    [0, 24]
+  ], gradient(
+    -20, -20, 20, 24,
+    ['#d5fff0', '#53e3bc', '#178a91']
+  ), '#c0ffec')
+
+  polygon([
+    [-22, -7],
+    [0, -7],
+    [0, 24]
+  ], '#25b89e')
+
+  polygon([
+    [0, -7],
+    [22, -7],
+    [0, 24]
+  ], '#178a91')
+
+  polygon([
+    [-12, -20],
+    [0, -7],
+    [12, -20]
+  ], '#d5fff0')
+
+  sparkle(
+    -11, -15,
+    5,
+    '#ffffff'
+  )
+
+  X.restore()
+}
+
+// ==========================================
+// GOLDEN BONUS STAR
+// ==========================================
+
+function drawBonus(x, y, t) {
+  X.save()
+
+  X.translate(x, y)
+  X.rotate(Math.sin(t * 2) * .2)
+
+  glow(
+    0, 0,
+    45,
+    '255,215,100',
+    .4
+  )
+
+  starShape(
+    0, 0, 23,
+    gradient(
+      -20, -20, 20, 20,
+      ['#fff4c6', '#ffd36a', '#e5a33c']
+    )
+  )
+
+  sparkle(-6, -8, 5, '#ffffff')
+
+  X.restore()
+}
+
+// ==========================================
+// SHADOW MONSTERS
+// ==========================================
+
+function drawMonster(x, y, t) {
+  X.save()
+
+  X.translate(x, y)
+  X.scale(0.70, 0.70)
+
+  // Red warning aura
+
+  glow(
+    0, 0,
+    50,
+    '255,65,100',
+    .28
+  )
+
+  X.beginPath()
+  X.arc(0, 0, 34, 0, TAU)
+
+  X.strokeStyle = '#ff788baa'
+  X.lineWidth = 1.5
+  X.setLineDash([5, 5])
+  X.stroke()
+  X.setLineDash([])
+
+  const flap =
+    Math.sin(t * 8) * 8
+
+  // Wings
+
+  polygon([
+    [-12, -6],
+    [-48, -27 + flap],
+    [-42, 13],
+    [-29, 5],
+    [-17, 22]
+  ], '#65365d', '#df6584')
+
+  polygon([
+    [12, -6],
+    [48, -27 + flap],
+    [42, 13],
+    [29, 5],
+    [17, 22]
+  ], '#65365d', '#df6584')
+
+  // Horns
+
+  polygon([
+    [-17, -14],
+    [-23, -31],
+    [-4, -20]
+  ], '#49304e')
+
+  polygon([
+    [17, -14],
+    [23, -31],
+    [4, -20]
+  ], '#49304e')
+
+  // Body
+
+  ellipse(
+    0, 0,
+    23, 25,
+    gradient(
+      -20, -25, 20, 25,
+      ['#694260', '#39213f', '#251d38']
+    )
+  )
+
+  // Red angry eyes
+
+  polygon([
+    [-15, -10],
+    [-3, -4],
+    [-13, 1]
+  ], '#ff697d')
+
+  polygon([
+    [15, -10],
+    [3, -4],
+    [13, 1]
+  ], '#ff697d')
+
+  // Fangs
+
+  polygon([
+    [-8, 9],
+    [-2, 9],
+    [-5, 16]
+  ], '#f5d9df')
+
+  polygon([
+    [8, 9],
+    [2, 9],
+    [5, 16]
+  ], '#f5d9df')
+
+  // Danger indicator
+
+  circle(
+    0, -43,
+    9,
+    '#a9415e'
+  )
+
+  text(
+    '!',
+    0, -43,
+    13,
+    '#ffffff'
+  )
+
+  X.restore()
+}
+
+// ==========================================
+// MAGIC FIREBALL
+// ==========================================
+
+function drawFireball(ball) {
+  X.save()
+
+  X.translate(ball.x, ball.y)
+  X.scale(ball.face, 1)
+
+  const flame = gradient(
+    -35, 0, 10, 0,
+    ['#ffb56b00', '#ffb56b', '#fff4c6']
+  )
+
+  X.beginPath()
+  X.moveTo(-38, 0)
+  X.quadraticCurveTo(-10, -18, 8, -9)
+  X.quadraticCurveTo(24, 0, 8, 9)
+  X.quadraticCurveTo(-10, 18, -38, 0)
+
+  X.fillStyle = flame
+  X.fill()
+
+  glow(
+    5, 0,
+    25,
+    '255,190,90',
+    .45
+  )
+
+  circle(
+    5, 0,
+    8,
+    '#fff5ce'
+  )
+
+  X.restore()
+}
+
+// ==========================================
+// HEART ICON
+// ==========================================
+
+function heart(x, y, active) {
+  X.save()
+
+  X.translate(x, y)
+
+  X.beginPath()
+  X.moveTo(0, 9)
+
+  X.bezierCurveTo(
+    -22, -5,
+    -9, -17,
+    0, -8
+  )
+
+  X.bezierCurveTo(
+    9, -17,
+    22, -5,
+    0, 9
+  )
+
+  X.fillStyle =
+    active
+      ? '#ff8da6'
+      : '#625b80'
+
+  X.fill()
+
+  X.restore()
+}
+
+// ==========================================
+// CLEAN HUD
+// ==========================================
+
+function drawHUD() {
+  // Gems
+
+  panel(20, 110, 145, 39)
+
+  text(
+    'GEMS',
+    62, 130,
+    11,
+    '#a5e8d5'
+  )
+
+  text(
+    String(gems),
+    133, 130,
+    20,
+    '#ffffff'
+  )
+
+  // Lives
+
+  panel(W - 190, 110, 170, 39)
+
+  text(
+    'LIVES',
+    W - 155, 130,
+    11,
+    '#e6d8ec'
+  )
+
+  for (let i = 0; i < 3; i++) {
+    heart(
+      W - 116 + i * 32,
+      130,
+      i < lives
+    )
+  }
+
+  // Defeated monsters
+
+  panel(20, 157, 145, 32)
+
+  text(
+    `MONSTERS: ${monsters}`,
+    92, 173,
+    11,
+    '#e6d8ec'
+  )
+}
+
+// ==========================================
+// VISUAL GAME INSTRUCTIONS
+// ==========================================
+
+function drawLegend() {
+  const y = H - 24
+
+  panel(
+    W / 2 - 315,
+    y - 19,
+    630, 38
+  )
+
+  // Green gem
+
+  polygon([
+    [W / 2 - 290, y - 5],
+    [W / 2 - 283, y - 11],
+    [W / 2 - 276, y - 5],
+    [W / 2 - 283, y + 10]
+  ], '#53e3bc')
+
+  text(
+    'COLLECT GEMS',
+    W / 2 - 208, y,
+    12,
+    '#b5ffe2'
+  )
+
+  // Golden star
+
+  starShape(
+    W / 2 - 105,
+    y, 10,
+    '#ffd36a'
+  )
+
+  text(
+    'BONUS STARS',
+    W / 2 - 30, y,
+    12,
+    '#ffe3a0'
+  )
+
+  // Monster warning
+
+  circle(
+    W / 2 + 77,
+    y, 10,
+    '#a9415e'
+  )
+
+  text(
+    '!',
+    W / 2 + 77, y,
+    13,
+    '#ffffff'
+  )
+
+  text(
+    'AVOID MONSTERS',
+    W / 2 + 186, y,
+    12,
+    '#ffb0bf'
+  )
+}
+
+// ==========================================
+// DIFFICULTY-BASED OBJECT SPAWNING
+// ==========================================
+
+function spawnObject(settings) {
+  const roll = Math.random()
+
+  const type =
+    roll < settings.gemChance
+      ? 'gem'
+      : roll <
+        settings.gemChance +
+        settings.bonusChance
+          ? 'bonus'
+          : 'monster'
+
+  const isMonster =
+    type === 'monster'
+
+  const y =
+    200 + Math.random() * (H - 300)
+
+  objects.push({
+    type,
+
+    x: W + 55,
+
+    y,
+
+    baseY: y,
+
+    r: isMonster ? 27 : 23,
+
+    vx:
+      -(80 + Math.random() * 55) *
+      settings.speed *
+      (isMonster ? 1.15 : 1),
+
+    phase:
+      Math.random() * TAU,
+
+    wave:
+      isMonster
+        ? settings.wave
+        : 10,
+
+    frequency:
+      G.diff === 'fast'
+        ? 3 + Math.random() * 2
+        : G.diff === 'medium'
+          ? 2.5
+          : 1.5,
+
+    dead: false
+  })
+}
+
+function notify(value, duration = 1.3) {
+  message = value
+  messageTime = duration
+}
+
+// ==========================================
+// MAIN DRAGON QUEST GAME
+// ==========================================
+
 export default {
-  goal: 250,
-  trail: '#b58aff',
-  pname: '🐉 DRAGON MAGIC',
-  hint: 'Move to fly • Click to shoot magic fireballs!',
+  goal: 60,
+
+  trail: '#d5b7ff',
+
+  pname: 'DRAGON QUEST',
+
+  hint:
+    'Collect green gems and golden stars. Avoid red monsters!',
+
+  // ========================================
+  // INITIALIZATION
+  // ========================================
 
   init() {
-    gems = []
-    enemies = []
-    shots = []
-    enemyShots = []
-    powerups = []
+    dragon.x = W / 2
+    dragon.y = H / 2
+    dragon.face = 1
+    dragon.invincible = 0
 
-    player.x = 180
-    player.y = H / 2
-    player.invincible = 0
+    objects = []
+    fireballs = []
+    particles = []
 
-    spawnTimer = 0.5
-    enemyTimer = 1.4
-    powerTimer = 7
-    boss = null
+    time = 0
+    spawnTimer = 0
 
-    lives = G.diff === 'fast' ? 2 : G.diff === 'slow' ? 5 : 3
-    collected = 0
-    defeated = 0
-    gameOver = false
-    victory = false
-    elapsed = 0
-    backgroundOffset = 0
-    message = 'LET THE ADVENTURE BEGIN!'
-    messageTimer = 2
-    shieldTime = 0
-    magnetTime = 0
-    fireCooldown = 0
-    shake = 0
+    gems = 0
+    monsters = 0
+    lives = 3
 
-    G.score = 0
+    message =
+      'COLLECT GEMS & AVOID MONSTERS!'
+
+    messageTime = 3
   },
 
+  // ========================================
+  // GAME UPDATE
+  // ========================================
+
   update(dt) {
-    if (gameOver || victory) return
+    const settings =
+      DIFFICULTY[G.diff] ||
+      DIFFICULTY.medium
 
-    elapsed += dt
-
-    const hard = G.diff === 'fast'
-    const easy = G.diff === 'slow'
-
-    const speed = hard ? 1.28 : easy ? 0.82 : 1
-
-    backgroundOffset += dt * 110 * speed
-
-    shieldTime = Math.max(0, shieldTime - dt)
-    magnetTime = Math.max(0, magnetTime - dt)
-    player.invincible = Math.max(0, player.invincible - dt)
-    fireCooldown = Math.max(0, fireCooldown - dt)
-    messageTimer = Math.max(0, messageTimer - dt)
-    shake = Math.max(0, shake - dt)
-
-    // Move dragon using the controller pointer.
-    const targetX = clamp(M.sx, 65, W - 100)
-    const targetY = clamp(M.sy, 100, H - 90)
-
-    player.x += (targetX - player.x) * Math.min(1, dt * 7)
-    player.y += (targetY - player.y) * Math.min(1, dt * 7)
-
-    // Spawn gems.
+    time += dt
     spawnTimer -= dt
 
+    messageTime = Math.max(
+      0,
+      messageTime - dt
+    )
+
+    dragon.invincible = Math.max(
+      0,
+      dragon.invincible - dt
+    )
+
+    // ======================================
+    // MOTRIX MOVEMENT
+    // ======================================
+
+    const targetX = Math.max(
+      65,
+      Math.min(W - 65, M.sx)
+    )
+
+    const targetY = Math.max(
+      165,
+      Math.min(H - 90, M.sy)
+    )
+
+    const dx =
+      targetX - dragon.x
+
+    if (Math.abs(dx) > 2) {
+      dragon.face =
+        dx > 0 ? 1 : -1
+    }
+
+    dragon.x +=
+      (targetX - dragon.x) *
+      Math.min(1, dt * 14)
+
+    dragon.y +=
+      (targetY - dragon.y) *
+      Math.min(1, dt * 14)
+
+    // ======================================
+    // MAGICAL FLYING TRAIL
+    // ======================================
+
+    if (Math.random() < dt * 25) {
+      particles.push({
+        x:
+          dragon.x -
+          dragon.face * 50,
+
+        y:
+          dragon.y + 10,
+
+        life: .7,
+
+        size:
+          2 + Math.random() * 3
+      })
+    }
+
+    for (const p of particles) {
+      p.life -= dt
+      p.y += 12 * dt
+    }
+
+    particles = particles.filter(
+      p => p.life > 0
+    )
+
+    // ======================================
+    // DIFFICULTY-BASED SPAWNING
+    // ======================================
+
     if (spawnTimer <= 0) {
-      spawnGem(hard)
-      spawnTimer = rand(hard ? 0.55 : 0.8, hard ? 0.85 : 1.2) / speed
+      spawnTimer =
+        settings.spawn +
+        Math.random() * .25
+
+      spawnObject(settings)
     }
 
-    // Spawn enemies.
-    enemyTimer -= dt
+    // ======================================
+    // UPDATE OBJECTS
+    // ======================================
 
-    if (enemyTimer <= 0) {
-      spawnEnemy(hard)
-      enemyTimer = rand(hard ? 0.8 : 1.5, hard ? 1.2 : 2.2) / speed
-    }
+    for (const o of objects) {
+      if (o.dead) continue
 
-    // Spawn power-ups.
-    powerTimer -= dt
+      o.phase += dt * o.frequency
+      o.x += o.vx * dt
 
-    if (powerTimer <= 0) {
-      spawnPowerup()
-      powerTimer = rand(10, 14)
-    }
+      // ====================================
+      // CHALLENGING MONSTER MOVEMENT
+      // ====================================
 
-    // Boss appears after 35 seconds.
-    if (elapsed >= 35 && !boss && !victory) {
-      boss = {
-        x: W + 100,
-        y: H / 2,
-        hp: hard ? 18 : easy ? 10 : 14,
-        maxHp: hard ? 18 : easy ? 10 : 14,
-        fireTimer: 1.5,
-        phase: 0
+      if (o.type === 'monster') {
+        const wave =
+          Math.sin(o.phase) * o.wave
+
+        const extraWave =
+          G.diff === 'fast'
+            ? Math.cos(o.phase * 1.7) * 25
+            : 0
+
+        o.y =
+          o.baseY +
+          wave +
+          extraWave
       }
 
-      showMessage('WARNING! BOSS APPROACHING!', 2.5)
-      sfx(180, 0.4, 'sawtooth')
-    }
+      else {
+        // Collectibles remain easier to track
 
-    // Move boss.
-    if (boss) {
-      boss.phase += dt
-      boss.x += (W - 155 - boss.x) * Math.min(1, dt * 1.5)
-      boss.y = H / 2 + Math.sin(boss.phase * 1.7) * 125
-
-      boss.fireTimer -= dt
-
-      if (boss.fireTimer <= 0) {
-        const dx = player.x - boss.x
-        const dy = player.y - boss.y
-        const length = Math.hypot(dx, dy) || 1
-
-        enemyShots.push({
-          x: boss.x - 35,
-          y: boss.y,
-          vx: dx / length * (hard ? 310 : 240),
-          vy: dy / length * (hard ? 310 : 240),
-          r: 12,
-          dead: false
-        })
-
-        boss.fireTimer = hard ? 0.85 : 1.35
-      }
-    }
-
-    // Update gems.
-    for (const gem of gems) {
-      gem.x -= gem.speed * speed * dt
-      gem.spin += dt * 2
-
-      if (magnetTime > 0) {
-        const dx = player.x - gem.x
-        const dy = player.y - gem.y
-        const distance = Math.hypot(dx, dy)
-
-        if (distance < 300 && distance > 1) {
-          gem.x += dx / distance * 350 * dt
-          gem.y += dy / distance * 350 * dt
-        }
+        o.y =
+          o.baseY +
+          Math.sin(o.phase) * 10
       }
 
-      if (Math.hypot(gem.x - player.x, gem.y - player.y) < gem.r + 25) {
-        gem.dead = true
-        collected++
+      // Keep objects in the playable area
 
-        add(gem.points, gem.x, gem.y)
-        burst(gem.x, gem.y, gem.colour, 12)
-        sfx(700, 0.08, 'sine')
+      o.y = Math.max(
+        200,
+        Math.min(H - 100, o.y)
+      )
 
-        if (collected % 10 === 0) {
-          showMessage('GEM MASTER! 10 GEMS!')
-          confetti(gem.x, gem.y, 15)
-        }
-      }
-    }
+      // Collision detection
 
-    gems = gems.filter(g => !g.dead && g.x > -50)
+      const distance = Math.hypot(
+        o.x - dragon.x,
+        o.y - dragon.y
+      )
 
-    // Update enemies.
-    for (const enemy of enemies) {
-      enemy.x -= enemy.speed * speed * dt
-      enemy.phase += dt
+      if (distance < 30 + o.r) {
 
-      enemy.y += Math.sin(enemy.phase * 3) * 25 * dt
+        // ==================================
+        // COLLECT GREEN GEMS
+        // ==================================
 
-      if (Math.hypot(enemy.x - player.x, enemy.y - player.y) < enemy.r + 24) {
-        enemy.dead = true
-        damagePlayer()
-      }
-    }
+        if (o.type === 'gem') {
+          o.dead = true
 
-    enemies = enemies.filter(e => !e.dead && e.x > -60)
-
-    // Update player fireballs.
-    for (const shot of shots) {
-      shot.x += shot.vx * dt
-      shot.y += shot.vy * dt
-
-      for (const enemy of enemies) {
-        if (!enemy.dead && Math.hypot(shot.x - enemy.x, shot.y - enemy.y) < enemy.r + shot.r) {
-          shot.dead = true
+          gems++
           G.hits++
-          enemy.hp--
 
-          burst(shot.x, shot.y, '#ffb95c', 8)
+          add(
+            5,
+            o.x,
+            o.y
+          )
 
-          if (enemy.hp <= 0) {
-            enemy.dead = true
-            defeated++
-            add(20, enemy.x, enemy.y)
-            burst(enemy.x, enemy.y, '#b58aff', 18)
-            sfx(480, 0.1, 'triangle')
-          }
+          burst(
+            o.x,
+            o.y,
+            '#53e3bc',
+            20
+          )
+
+          sfx(
+            650 + Math.min(G.combo, 10) * 35,
+            .12,
+            'triangle'
+          )
+
+          notify(
+            '+5  MAGICAL GEM!'
+          )
+        }
+
+        // ==================================
+        // COLLECT GOLDEN BONUS STARS
+        // ==================================
+
+        else if (o.type === 'bonus') {
+          o.dead = true
+
+          G.hits++
+
+          add(
+            10,
+            o.x,
+            o.y
+          )
+
+          confetti(
+            o.x,
+            o.y,
+            30
+          )
+
+          burst(
+            o.x,
+            o.y,
+            '#ffd36a',
+            20
+          )
+
+          sfx(
+            1100,
+            .25,
+            'triangle'
+          )
+
+          notify(
+            '+10  ROYAL BONUS!'
+          )
+        }
+
+        // ==================================
+        // MONSTER COLLISION
+        // ==================================
+
+        else if (
+          o.type === 'monster' &&
+          dragon.invincible <= 0
+        ) {
+          o.dead = true
+
+          lives = Math.max(
+            0,
+            lives - 1
+          )
+
+          // Shorter protection on harder levels
+
+          dragon.invincible =
+            settings.protection
+
+          G.shake = .22
+
+          // Higher penalty on harder levels
+
+          add(
+            -settings.penalty,
+            o.x,
+            o.y
+          )
+
+          burst(
+            o.x,
+            o.y,
+            '#ff788b',
+            20
+          )
+
+          sfx(
+            150,
+            .2,
+            'sawtooth'
+          )
+
+          notify(
+            lives > 0
+              ? `-${settings.penalty} WATCH OUT! AVOID MONSTERS!`
+              : 'KEEP GOING! YOU CAN DO IT!',
+            2
+          )
+        }
+      }
+    }
+
+    // ======================================
+    // UPDATE MAGIC FIREBALLS
+    // ======================================
+
+    for (const ball of fireballs) {
+      if (ball.dead) continue
+
+      ball.x +=
+        ball.face * 570 * dt
+
+      ball.life -= dt
+
+      for (const o of objects) {
+        if (
+          o.dead ||
+          o.type !== 'monster'
+        ) {
+          continue
+        }
+
+        const distance = Math.hypot(
+          ball.x - o.x,
+          ball.y - o.y
+        )
+
+        if (distance < 32) {
+          o.dead = true
+          ball.dead = true
+
+          monsters++
+          G.hits++
+
+          add(
+            8,
+            o.x,
+            o.y
+          )
+
+          burst(
+            o.x,
+            o.y,
+            '#e6b7ff',
+            24
+          )
+
+          confetti(
+            o.x,
+            o.y,
+            12
+          )
+
+          sfx(
+            850,
+            .18,
+            'triangle'
+          )
+
+          notify(
+            '+8  MONSTER DEFEATED!'
+          )
 
           break
         }
       }
-
-      if (boss && !shot.dead && Math.hypot(shot.x - boss.x, shot.y - boss.y) < 62) {
-        shot.dead = true
-        G.hits++
-        boss.hp--
-
-        burst(shot.x, shot.y, '#ffcf5a', 7)
-        sfx(350, 0.04, 'sine')
-
-        if (boss.hp <= 0) {
-          add(150, boss.x, boss.y)
-          confetti(boss.x, boss.y, 70)
-          burst(boss.x, boss.y, '#e5a5ff', 50)
-          ring(boss.x, boss.y, 100, '#fff078')
-
-          boss = null
-          victory = true
-          showMessage('YOU DEFEATED THE SHADOW BOSS!', 10)
-          sfx(1100, 0.5, 'triangle')
-        }
-      }
     }
 
-    shots = shots.filter(s => !s.dead && s.x < W + 50 && s.y > -50 && s.y < H + 50)
+    // ======================================
+    // REMOVE EXPIRED OBJECTS
+    // ======================================
 
-    // Update power-ups.
-    for (const power of powerups) {
-      power.x -= power.speed * speed * dt
-      power.phase += dt * 3
-      power.y += Math.sin(power.phase) * 15 * dt
-
-      if (Math.hypot(power.x - player.x, power.y - player.y) < 43) {
-        power.dead = true
-
-        if (power.type === 'shield') {
-          shieldTime = 5
-          showMessage('MAGIC SHIELD ACTIVATED!')
-          burst(power.x, power.y, '#72eaff', 20)
-        } else {
-          magnetTime = 6
-          showMessage('GEM MAGNET ACTIVATED!')
-          burst(power.x, power.y, '#ff82d2', 20)
-        }
-
-        confetti(power.x, power.y, 12)
-        sfx(900, 0.18, 'triangle')
-      }
-    }
-
-    powerups = powerups.filter(p => !p.dead && p.x > -50)
-
-    // Boss fireballs.
-    for (const shot of enemyShots) {
-      shot.x += shot.vx * dt
-      shot.y += shot.vy * dt
-
-      if (Math.hypot(shot.x - player.x, shot.y - player.y) < shot.r + 22) {
-        shot.dead = true
-        damagePlayer()
-      }
-    }
-
-    enemyShots = enemyShots.filter(s =>
-      !s.dead && s.x > -50 && s.x < W + 50 && s.y > -50 && s.y < H + 50
+    objects = objects.filter(
+      o =>
+        !o.dead &&
+        o.x > -80
     )
 
-    if (messageTimer > 0) messageTimer -= dt
+    fireballs = fireballs.filter(
+      b =>
+        !b.dead &&
+        b.life > 0 &&
+        b.x > -50 &&
+        b.x < W + 50
+    )
   },
 
-  click(x, y) {
-    if (gameOver || victory) return
+  // ========================================
+  // CLICK TO SHOOT MAGIC FIREBALL
+  // ========================================
 
-    if (fireCooldown > 0) return
+  click() {
+    fireballs.push({
+      x:
+        dragon.x +
+        dragon.face * 48,
 
-    shoot(
-      Number.isFinite(x) ? x : W,
-      Number.isFinite(y) ? y : player.y
+      y:
+        dragon.y,
+
+      face:
+        dragon.face,
+
+      life: 2,
+
+      dead: false
+    })
+
+    burst(
+      dragon.x + dragon.face * 45,
+      dragon.y,
+      '#ffdca0',
+      8
     )
 
-    fireCooldown = G.diff === 'fast' ? 0.28 : 0.2
+    sfx(
+      520,
+      .13,
+      'triangle'
+    )
   },
+
+  // ========================================
+  // BACKGROUND
+  // ========================================
 
   bg(t) {
-    drawBackground(t)
+    background(t)
   },
+
+  // ========================================
+  // DRAW GAME
+  // ========================================
 
   draw() {
     X.save()
 
-    if (shake > 0) {
-      X.translate(rand(-5, 5), rand(-4, 4))
-    }
+    // ======================================
+    // DRAGON TRAIL
+    // ======================================
 
-    // Gems
-    for (const gem of gems) drawGem(gem)
+    for (const p of particles) {
+      X.save()
 
-    // Power-ups
-    for (const power of powerups) {
-      glow(power.x, power.y, 35, power.type === 'shield' ? '80,220,255' : '255,100,200', 0.3)
-      txt(power.type === 'shield' ? '🛡️' : '🧲', power.x, power.y, 32)
-    }
-
-    // Enemies
-    for (const enemy of enemies) drawEnemy(enemy)
-
-    // Boss
-    drawBoss()
-
-    // Boss health bar
-    if (boss) {
-      rounded(300, 150, 360, 24, 12, 'rgba(20,10,40,0.8)')
-      rounded(305, 155, 350, 14, 8, '#633c76')
-      rounded(
-        305,
-        155,
-        350 * Math.max(0, boss.hp / boss.maxHp),
-        14,
-        8,
-        '#ff5d91'
+      X.globalAlpha = Math.min(
+        1,
+        p.life / .7
       )
 
-      X.fillStyle = '#fff'
-      txt('SHADOW BOSS', 480, 190, 16)
-    }
-
-    // Fireballs
-    for (const shot of shots) {
-      glow(shot.x, shot.y, 22, '255,150,50', 0.4)
-      circle(shot.x, shot.y, shot.r, '#ff9e43')
-      circle(shot.x - 2, shot.y - 2, 4, '#fff4a5')
-    }
-
-    // Enemy fireballs
-    for (const shot of enemyShots) {
-      glow(shot.x, shot.y, 25, '210,70,255', 0.4)
-      circle(shot.x, shot.y, shot.r, '#c65cff')
-      circle(shot.x - 3, shot.y - 3, 4, '#ffe5ff')
-    }
-
-    // Dragon
-    if (player.invincible <= 0 || Math.floor(player.invincible * 12) % 2 === 0) {
-      drawDragon(player.x, player.y, elapsed)
-    }
-
-    // Shield visual
-    if (shieldTime > 0) {
-      X.strokeStyle = '#75eaff'
-      X.lineWidth = 4
-      X.beginPath()
-      X.arc(player.x, player.y, 48, 0, Math.PI * 2)
-      X.stroke()
-
-      glow(player.x, player.y, 55, '80,220,255', 0.15)
-    }
-
-    // HUD
-    rounded(18, 150, 210, 78, 16, 'rgba(30,18,65,0.78)')
-    X.fillStyle = '#fff'
-    txt('💎 GEMS', 120, 172, 16)
-    txt(String(collected), 120, 204, 25)
-
-    rounded(740, 150, 202, 78, 16, 'rgba(30,18,65,0.78)')
-    X.fillStyle = '#fff'
-    txt('❤️ LIVES', 840, 172, 16)
-    txt(
-      '♥ '.repeat(Math.max(0, lives)) +
-      '♡ '.repeat(Math.max(0, (G.diff === 'fast' ? 2 : G.diff === 'slow' ? 5 : 3) - lives)),
-      840, 204, 23
-    )
-
-    rounded(18, 237, 210, 48, 14, 'rgba(30,18,65,0.72)')
-    X.fillStyle = '#fff'
-    txt(`MONSTERS: ${defeated}`, 123, 261, 16)
-
-    if (shieldTime > 0) {
-      txt(`🛡️ SHIELD ${shieldTime.toFixed(1)}s`, W / 2, 220, 16)
-    }
-
-    if (magnetTime > 0) {
-      txt(`🧲 MAGNET ${magnetTime.toFixed(1)}s`, W / 2, 245, 16)
-    }
-
-    // Message
-    if (messageTimer > 0 && !victory && !gameOver) {
-      rounded(270, 286, 420, 48, 15, 'rgba(255,255,255,0.9)')
-      X.fillStyle = '#4c3474'
-      X.font = 'bold 19px sans-serif'
-      X.textAlign = 'center'
-      X.textBaseline = 'middle'
-      X.fillText(message, W / 2, 310)
-    }
-
-    // Instructions
-    rounded(160, H - 49, 640, 35, 13, 'rgba(30,18,65,0.78)')
-    X.fillStyle = '#fff'
-    txt('MOVE TO FLY  •  CLICK TO SHOOT  •  COLLECT GEMS!', W / 2, H - 31, 15)
-
-    // Game over / victory overlay
-    if (gameOver || victory) {
-      X.fillStyle = 'rgba(15,8,40,0.78)'
-      X.fillRect(0, 0, W, H)
-
-      rounded(230, 145, 500, 310, 28, '#fff3d8')
-
-      X.fillStyle = '#49316e'
-      X.font = 'bold 39px sans-serif'
-      X.textAlign = 'center'
-      X.textBaseline = 'middle'
-      X.fillText(victory ? 'DRAGON HERO!' : 'TRY AGAIN, DRAGON!', W / 2, 215)
-
-      X.font = '23px sans-serif'
-      X.fillText(`Gems collected: ${collected}`, W / 2, 285)
-      X.fillText(`Monsters defeated: ${defeated}`, W / 2, 325)
-
-      X.font = '18px sans-serif'
-      X.fillText(
-        victory ? 'You saved the magical kingdom!' : 'The kingdom is waiting for you!',
-        W / 2,
-        380
+      sparkle(
+        p.x,
+        p.y,
+        p.size,
+        '#e9d5ff'
       )
 
-      if (victory) {
-        star(480, 420, 18, elapsed)
-        X.fillStyle = '#ffcb62'
-        X.fill()
-        X.strokeStyle = '#ed9b37'
-        X.lineWidth = 2
-        X.stroke()
+      X.restore()
+    }
+
+    // ======================================
+    // DRAW GAME OBJECTS
+    // ======================================
+
+    for (const o of objects) {
+      if (o.dead) continue
+
+      if (o.type === 'gem') {
+        drawGem(
+          o.x,
+          o.y,
+          time + o.phase
+        )
+      }
+
+      else if (o.type === 'bonus') {
+        drawBonus(
+          o.x,
+          o.y,
+          time + o.phase
+        )
+      }
+
+      else {
+        drawMonster(
+          o.x,
+          o.y,
+          time + o.phase
+        )
       }
     }
+
+    // ======================================
+    // DRAW FIREBALLS
+    // ======================================
+
+    for (const ball of fireballs) {
+      drawFireball(ball)
+    }
+
+    // ======================================
+    // DRAW PLAYER DRAGON
+    // ======================================
+
+    drawDragon(
+      dragon.x,
+      dragon.y,
+      dragon.face,
+      time
+    )
+
+    // ======================================
+    // DRAW HUD
+    // ======================================
+
+    drawHUD()
+
+    // ======================================
+    // PLAYER FEEDBACK
+    // ======================================
+
+    if (messageTime > 0) {
+      X.save()
+
+      X.globalAlpha = Math.min(
+        1,
+        messageTime * 2
+      )
+
+      panel(
+        W / 2 - 210,
+        158,
+        420,
+        34
+      )
+
+      text(
+        message,
+        W / 2,
+        175,
+        13,
+        '#fff1d5'
+      )
+
+      X.restore()
+    }
+
+    // ======================================
+    // PERSISTENT INSTRUCTIONS
+    // ======================================
+
+    drawLegend()
 
     X.restore()
   }

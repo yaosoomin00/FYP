@@ -7,22 +7,23 @@ import {
   stopGame,
   downloadCsv,
   toggleMute,
-  getBest,
   W,
   H
 } from './engine/engine'
 
 import {
   logoutPlayer,
-  savePlayerScore
+  savePlayerScore,
+  restorePlayer,
+  getPlayerBestScores
 } from './player'
 
 import PlayerSetup from './PlayerSetup'
 
 import fish from './games/fish'
 import space from './games/space'
-import color from './games/color'
-import jungle from './games/jungle'
+import math from './games/math'
+import chef from './games/chef'
 import treasure from './games/treasure'
 import dragon from './games/dragon'
 
@@ -54,25 +55,25 @@ const GAMES = [
     game: space
   },
   {
-    id: 'color',
-    cls: 'rainbow',
-    icon: '🎈',
-    name: 'Colour Pop',
-    tag: 'COLOUR PLAY',
-    desc: 'Pop colourful bubbles and explore a world of bright colours.',
-    tip: 'Click or tap to pop bubbles!',
-    game: color
-  },
-  {
-    id: 'jungle',
-    cls: 'jungle',
-    icon: '🐵',
-    name: 'Monkey Mayhem',
-    tag: 'JUNGLE ADVENTURE',
-    desc: 'Run, jump, collect bananas and rescue baby monkeys!',
-    tip: 'Move to steer • Click to jump • Avoid logs and bugs!',
-    game: jungle
-  },
+  id: 'math',
+  cls: 'rainbow',
+  icon: '🍬',
+  name: 'Candy Kingdom Adventure',
+  tag: 'MAGICAL MATH ADVENTURE',
+  desc: 'Explore four magical worlds, solve fun puzzles, collect colourful gems and unlock the royal treasure!',
+  tip: 'Solve puzzles and collect magical gems!',
+  game: math
+},
+ {
+  id: 'chef',
+  cls: 'chef',
+  icon: '👨‍🍳',
+  name: 'Little Chef Academy',
+  tag: 'COOKING & MEMORY',
+  desc: 'Become a little chef! Prepare delicious meals, follow recipes, collect ingredients and serve happy customers.',
+  tip: 'Select ingredients in the correct order and serve your meal!',
+  game: chef
+},
   {
     id: 'treasure',
     cls: 'treasure',
@@ -84,15 +85,15 @@ const GAMES = [
     game: treasure
   },
   {
-    id: 'dragon',
-    cls: 'dragon',
-    icon: '🐉',
-    name: 'Dragon Quest',
-    tag: 'DRAGON MAGIC',
-    desc: 'Fly through a magical kingdom, collect gems and battle the shadow boss.',
-    tip: 'Move to fly • Click to shoot magic fireballs!',
-    game: dragon
-  }
+  id: 'dragon',
+  cls: 'dragon',
+  icon: '🐉',
+  name: 'Dragon Quest',
+  tag: 'ENCHANTED SKY KINGDOM',
+  desc: 'Fly through an enchanted kingdom, discover magical gems, collect royal stars and defeat shadow monsters!',
+  tip: 'Collect green gems and golden stars • Avoid red monsters • Click to shoot!',
+  game: dragon
+},
 ]
 
 // ==========================================
@@ -132,6 +133,11 @@ export default function App() {
   const [player, setPlayer] = useState(null)
   const [loggingOut, setLoggingOut] = useState(false)
 
+const [authLoading, setAuthLoading] = useState(true)
+const [bestScores, setBestScores] = useState({})
+const bestScoresRef = useRef({})
+const [scoresReady, setScoresReady] = useState(false)
+
   // GAME ENGINE REFS
   const playerRef = useRef(null)
   const currentGameRef = useRef(GAMES[0])
@@ -154,6 +160,71 @@ export default function App() {
   const [result, setResult] = useState(null)
   const [muted, setMuted] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
+
+// ==========================================
+// RESTORE PLAYER LOGIN
+// ==========================================
+
+useEffect(() => {
+  let active = true
+
+  const checkPlayer = async () => {
+    try {
+      const savedPlayer = await restorePlayer()
+
+      if (active && savedPlayer) {
+        setPlayer(savedPlayer)
+        playerRef.current = savedPlayer
+      }
+    } catch (error) {
+      console.error('Unable to restore player:', error)
+    } finally {
+      if (active) {
+        setAuthLoading(false)
+      }
+    }
+  }
+
+  checkPlayer()
+
+  return () => {
+    active = false
+  }
+}, [])
+
+// ==========================================
+// LOAD PLAYER BEST SCORES FROM FIREBASE
+// ==========================================
+
+useEffect(() => {
+  let active = true
+
+  setBestScores({})
+  bestScoresRef.current = {}
+  setScoresReady(false)
+
+  if (!player?.uid) return
+
+  const loadScores = async () => {
+    try {
+      const scores = await getPlayerBestScores(player.uid)
+
+      if (active) {
+        setBestScores(scores)
+        bestScoresRef.current = scores
+        setScoresReady(true)
+      }
+    } catch (error) {
+      console.error('Unable to load best scores:', error)
+    }
+  }
+
+  loadScores()
+
+  return () => {
+    active = false
+  }
+}, [player?.uid])
 
   // ==========================================
   // LOAD FONTS
@@ -185,48 +256,81 @@ export default function App() {
         setHud({ score, time })
       },
 
-      onEnd: async (gameResult) => {
-        // Ignore duplicate completion callbacks
-        if (scoreSavedRef.current) return
+     onEnd: async (gameResult) => {
+  if (scoreSavedRef.current) return
 
-        scoreSavedRef.current = true
+  scoreSavedRef.current = true
 
-        console.log('Game completed:', gameResult)
+  const activePlayer = playerRef.current
+  const activeGame = currentGameRef.current
+  const activeDifficulty = difficultyRef.current
 
-        // Show result screen immediately
-        setResult(gameResult)
-        setScreen('end')
+  const scoreKey =
+    activeGame.id + '_' + activeDifficulty
 
-        // Get the current player and game
-        const activePlayer = playerRef.current
-        const activeGame = currentGameRef.current
-        const activeDifficulty = difficultyRef.current
+  const previousBest =
+    bestScoresRef.current[scoreKey] || 0
 
-        // Save score to Firebase
-        if (!activePlayer) {
-          console.warn('No logged-in player. Score not saved.')
-          return
-        }
+  const currentScore = Number(gameResult.score) || 0
 
-        try {
-          const documentID = await savePlayerScore(
-            activePlayer,
-            activeGame,
-            activeDifficulty,
-            gameResult
-          )
+  const updatedResult = {
+    ...gameResult,
+    newBest: false
+  }
 
-          console.log(
-            'Score saved successfully. Document ID:',
-            documentID
-          )
-        } catch (error) {
-          console.error('FIREBASE SCORE SAVE FAILED:', error)
-          alert(
-            'Your game finished, but the score could not be saved. Please check your internet connection and Firebase settings.'
-          )
-        }
-      }
+  setResult(updatedResult)
+  setScreen('end')
+
+  if (!activePlayer) {
+    console.warn('No logged-in player.')
+    return
+  }
+
+  try {
+    const documentID = await savePlayerScore(
+      activePlayer,
+      activeGame,
+      activeDifficulty,
+      updatedResult
+    )
+
+    if (playerRef.current?.uid !== activePlayer.uid) {
+      return
+    }
+
+    const updatedScores = {
+      ...bestScoresRef.current,
+      [scoreKey]: Math.max(
+        bestScoresRef.current[scoreKey] || 0,
+        currentScore
+      )
+    }
+
+    bestScoresRef.current = updatedScores
+    setBestScores(updatedScores)
+
+    setResult(previous =>
+      previous === updatedResult
+        ? {
+            ...previous,
+            newBest: currentScore > previousBest
+          }
+        : previous
+    )
+
+    console.log(
+      'Score saved successfully:',
+      documentID
+    )
+
+  } catch (error) {
+    console.error('FIREBASE SCORE SAVE FAILED:', error)
+
+    alert(
+      'Your game finished, but the score could not be saved. Please check your internet connection.'
+    )
+  }
+}
     })
 
     return () => {
@@ -256,6 +360,9 @@ export default function App() {
 
       setPlayer(null)
       playerRef.current = null
+      setBestScores({})
+      bestScoresRef.current = {}
+      setScoresReady(false)
 
       setResult(null)
       setHud({ score: 0, time: 0 })
@@ -331,7 +438,7 @@ export default function App() {
     setScreen('menu')
   }
 
-  const bestScores = getBest()
+
 
   // ==========================================
   // RENDER
@@ -349,9 +456,17 @@ export default function App() {
         aria-label="MOTRIX game area"
       />
 
-      {/* PLAYER SETUP */}
+    {/* AUTHENTICATION LOADING */}
 
-      {!player && (
+{authLoading && (
+  <div className="auth-loading">
+    LOADING MOTRIX...
+  </div>
+)}
+
+{/* PLAYER SETUP */}
+
+{!authLoading && !player && (
   <PlayerSetup
     onPlayerReady={(newPlayer) => {
       if (!newPlayer || !newPlayer.uid) {
@@ -517,9 +632,9 @@ export default function App() {
 
                       <span className="best-score">
                         🏆 {
-                          bestScores[
-                            game.id + '_' + difficulty
-                          ] || 0
+                          scoresReady
+                            ? bestScores[game.id + '_' + difficulty] || 0
+                            : '—'
                         }
                       </span>
                     </div>
@@ -585,12 +700,21 @@ export default function App() {
                 <strong>⭐ {hud.score}</strong>
               </div>
 
-              <div className={`stat-chip time-chip ${
-                hud.time <= 10 && hud.time > 0 ? 'urgent' : ''
-              }`}>
-                <small>TIME</small>
-                <strong>⏱ {hud.time}s</strong>
-              </div>
+              <div
+  className={`stat-chip time-chip ${
+    !current.game.untimed &&
+    hud.time <= 10 &&
+    hud.time > 0
+      ? 'urgent'
+      : ''
+  }`}
+>
+  <small>
+    {current.game.untimed ? 'ELAPSED TIME' : 'TIME'}
+  </small>
+
+  <strong>⏱ {hud.time}s</strong>
+</div>
 
               <button
                 className="ui-btn sound-btn"
@@ -601,11 +725,11 @@ export default function App() {
             </div>
           </div>
 
-          <div className="play-tip">
-            {current.tip}
-            <span>•</span>
-            Have fun!
-          </div>
+          {!current.game.untimed && (
+  <div className="play-tip">
+    {current.tip} • Have fun!
+  </div>
+)}
         </div>
       )}
 

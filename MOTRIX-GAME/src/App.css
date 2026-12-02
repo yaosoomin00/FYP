@@ -1955,3 +1955,203 @@ button:focus-visible {
     font-size: 42px;
   }
 }
+
+/* =========================================
+   MOTRIX - LOGIN AND REGISTER UPGRADE
+   ========================================= */
+
+.auth-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  margin-bottom: 22px;
+  border: 1px solid #e9e4f5;
+  border-radius: 15px;
+  background: #f5f2ff;
+}
+
+.auth-tabs button {
+  flex: 1;
+  padding: 12px 8px;
+  border-radius: 11px;
+  background: transparent;
+  color: #817994;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  transition: 0.2s ease;
+}
+
+.auth-tabs button.active {
+  background: #8068dc;
+  color: white;
+  box-shadow: 0 3px 8px #8068dc35;
+}
+
+.auth-tabs button:hover:not(.active):not(:disabled) {
+  background: #e9e3ff;
+  color: #7058c7;
+}
+
+/* PASSWORD INPUT */
+
+.password-field {
+  position: relative;
+  width: 100%;
+}
+
+.password-field input {
+  padding-right: 75px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  transform: translateY(-50%);
+  padding: 9px;
+  border-radius: 8px;
+  background: #eeeaff;
+  color: #7058c7;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.password-toggle:hover {
+  background: #ddd3ff;
+}
+
+.password-hint {
+  color: #817994;
+  font-size: 11px;
+  margin-top: -5px;
+}
+
+/* SWITCH AUTHENTICATION MODE */
+
+.auth-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 24px;
+  color: #817994;
+  font-size: 12px;
+}
+
+.auth-switch button {
+  background: transparent;
+  color: #7058c7;
+  font-weight: 900;
+  font-size: 12px;
+  padding: 6px;
+}
+
+.auth-switch button:hover {
+  text-decoration: underline;
+}
+
+/* UPDATED LOGIN LAYOUT */
+
+.player-setup-overlay {
+  overflow-y: auto;
+  align-items: flex-start;
+}
+
+.login-layout {
+  margin: auto;
+  flex-shrink: 0;
+  min-height: 590px;
+}
+
+.login-card .login-description {
+  margin-bottom: 18px;
+}
+
+.login-card .login-note {
+  line-height: 1.6;
+  margin-top: 12px;
+}
+
+.login-card button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+/* AUTHENTICATION LOADING SCREEN */
+
+.auth-loading {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  color: #7058c7;
+  background: #f7f5ff;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+
+/* MOBILE RESPONSIVE */
+
+@media (max-width: 700px) {
+  .login-layout {
+    min-height: auto;
+  }
+
+  .auth-tabs {
+    margin-bottom: 18px;
+  }
+
+  .auth-switch {
+    margin-top: 20px;
+  }
+
+  .login-card input {
+    font-size: 16px;
+  }
+}
+
+/* Maintain original game aspect ratio */
+.app-shell.play {
+  background: #211331;
+}
+
+.app-shell.play canvas {
+  position: absolute;
+  width: min(100vw, 160dvh);
+  height: min(100dvh, 62.5vw);
+  max-width: none;
+  max-height: none;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  image-rendering: auto;
+}
+
+.chef {
+  background: linear-gradient(
+    135deg,
+    #ffe1c5,
+    #f6bdc8,
+    #e8d4f5
+  );
+}
+.ocean {
+  background: linear-gradient(
+    135deg,
+    #e6bceb 0%,
+    #b8b5e5 35%,
+    #7699cf 70%,
+    #66558f 100%
+  );
+}
+
+.dragon {
+  background: linear-gradient(
+    135deg,
+    #35466d 0%,
+    #827caf 35%,
+    #c6a5d5 70%,
+    #f5cbb4 100%
+  );
+}
