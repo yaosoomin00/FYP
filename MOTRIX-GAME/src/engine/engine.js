@@ -545,6 +545,20 @@ export function startGame(id, game, difficulty = 'medium') {
   currentGameId = id
   currentGame = game
 
+// HD rendering for Little Market Academy only
+const resolution =
+  ['math', 'chef', 'treasure', 'dragon'].includes(currentGameId)
+    ? 3
+    : 1
+
+canvas.width = W * resolution
+canvas.height = H * resolution
+
+X.setTransform(resolution, 0, 0, resolution, 0, 0)
+
+X.imageSmoothingEnabled = true
+X.imageSmoothingQuality = 'high'
+
   G.score = 0
   G.time = 45
   G.diff = S[difficulty] ? difficulty : 'medium'
@@ -605,7 +619,20 @@ if (!running || !currentGame) return
 
   X.save()
 
-  if (G.shake > 0) {
+const resolution =
+  ['math', 'chef', 'treasure', 'dragon'].includes(currentGameId)
+    ? 3
+    : 1
+
+X.setTransform(resolution, 0, 0, resolution, 0, 0)
+
+X.imageSmoothingEnabled = true
+X.imageSmoothingQuality = 'high'
+
+X.shadowBlur = 0
+X.globalAlpha = 1
+
+if (G.shake > 0) {
     const amount = G.shake * 12
 
     X.translate(

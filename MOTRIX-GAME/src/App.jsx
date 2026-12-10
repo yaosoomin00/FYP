@@ -28,7 +28,12 @@ import treasure from './games/treasure'
 import dragon from './games/dragon'
 
 import './App.css'
-
+import {
+  playMusic,
+  unlockMusic,
+  setMusicMuted,
+  stopMusic
+} from './music'
 // ==========================================
 // GAME LIST
 // ==========================================
@@ -54,14 +59,14 @@ const GAMES = [
     tip: 'Click or tap to fire lasers!',
     game: space
   },
-  {
+ {
   id: 'math',
   cls: 'rainbow',
-  icon: '🍬',
-  name: 'Candy Kingdom Adventure',
-  tag: 'MAGICAL MATH ADVENTURE',
-  desc: 'Explore four magical worlds, solve fun puzzles, collect colourful gems and unlock the royal treasure!',
-  tip: 'Solve puzzles and collect magical gems!',
+  icon: '🛒',
+  name: 'Little Market Academy',
+  tag: 'INTERACTIVE SHOPPING SIMULATION',
+  desc: 'Run your own grocery shop, prepare customer orders, calculate prices and return the correct change.',
+  tip: 'Select products, use the cash register and serve your customers!',
   game: math
 },
  {
@@ -74,24 +79,24 @@ const GAMES = [
   tip: 'Select ingredients in the correct order and serve your meal!',
   game: chef
 },
-  {
-    id: 'treasure',
-    cls: 'treasure',
-    icon: '💎',
-    name: 'Treasure Catcher',
-    tag: 'TREASURE HUNT',
-    desc: 'Collect magical gems and golden coins. Watch out for the bombs!',
-    tip: 'Move left and right to collect treasures. Click to activate your shield!',
-    game: treasure
-  },
-  {
+{
+  id: 'treasure',
+  cls: 'treasure',
+  icon: '🐾',
+  name: 'Little Pet Daycare',
+  tag: 'HAPPY PAWS CLUB',
+  desc: 'Care for adorable pets, give them bubble baths, groom their fluffy fur and make them happy!',
+  tip: 'Choose the correct care tools to help your little pets!',
+  game: treasure
+},
+ {
   id: 'dragon',
   cls: 'dragon',
-  icon: '🐉',
-  name: 'Dragon Quest',
-  tag: 'ENCHANTED SKY KINGDOM',
-  desc: 'Fly through an enchanted kingdom, discover magical gems, collect royal stars and defeat shadow monsters!',
-  tip: 'Collect green gems and golden stars • Avoid red monsters • Click to shoot!',
+  icon: '🎳',
+  name: 'Candy Bowling',
+  tag: 'SWEET STRIKE ADVENTURE',
+  desc: 'Roll colourful candy balls, knock down bowling pins and celebrate spectacular strikes!',
+  tip: 'Move your cursor to aim and click to roll!',
   game: dragon
 },
 ]
@@ -160,6 +165,101 @@ const [scoresReady, setScoresReady] = useState(false)
   const [result, setResult] = useState(null)
   const [muted, setMuted] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
+
+
+// ==========================================
+// BACKGROUND MUSIC SYSTEM
+// ==========================================
+
+// Unlock browser audio after interaction.
+
+useEffect(() => {
+  const unlock = () => {
+    unlockMusic()
+  }
+
+  window.addEventListener(
+    'pointerdown',
+    unlock,
+    true
+  )
+
+  window.addEventListener(
+    'keydown',
+    unlock,
+    true
+  )
+
+  return () => {
+    window.removeEventListener(
+      'pointerdown',
+      unlock,
+      true
+    )
+
+    window.removeEventListener(
+      'keydown',
+      unlock,
+      true
+    )
+
+    stopMusic()
+  }
+}, [])
+
+// ==========================================
+// AUTOMATIC SOUNDTRACK SWITCHING
+// ==========================================
+
+useEffect(() => {
+
+  // No music during authentication loading.
+
+  if (authLoading) {
+    stopMusic()
+    return
+  }
+
+  // LOGIN PAGE
+
+  if (!player) {
+    playMusic('login')
+    return
+  }
+
+  // GAMEPLAY
+
+  if (screen === 'play') {
+    playMusic(current.id)
+    return
+  }
+
+  // RESULT PAGE
+
+  if (screen === 'end') {
+    playMusic('victory')
+    return
+  }
+
+  // HOMEPAGE
+
+  playMusic('menu')
+
+}, [
+  authLoading,
+  player?.uid,
+  screen,
+  current.id
+])
+
+// ==========================================
+// SYNCHRONIZE GLOBAL SOUND BUTTON
+// ==========================================
+
+useEffect(() => {
+  setMusicMuted(muted)
+}, [muted])
+
 
 // ==========================================
 // RESTORE PLAYER LOGIN
@@ -504,6 +604,17 @@ useEffect(() => {
                 👤 {player.username || 'Player'}
               </span>
 
+<button
+  className="menu-sound-btn"
+  onClick={() => setMuted(toggleMute())}
+  aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+  aria-pressed={muted}
+  title={muted ? 'Unmute audio' : 'Mute audio'}
+>
+  {muted ? '🔇' : '🔊'}
+</button>
+
+
               <button
                 className="logout-btn"
                 onClick={handleLogout}
@@ -678,7 +789,7 @@ useEffect(() => {
       {/* PLAY SCREEN */}
 
       {screen === 'play' && (
-        <div className="play-ui">
+        <div className={`play-ui ${['chef', 'treasure', 'dragon'].includes(current.id) ? 'chef-ui' : ''}`}>
 
           <div className="play-topbar">
             <button

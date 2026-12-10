@@ -1,63 +1,162 @@
 
 import {
-  X, W, H, M, S, G,
+  X, W, H, M, G,
   add, burst, confetti, ring,
-  glow, sfx, givePower
+  sfx, finishGame
 } from '../engine/engine'
 
-// ==========================================
-// TREASURE CATCHER
-// THE LOST CRYSTAL KINGDOM
-// ==========================================
+// ==================================================
+// LITTLE PET DAYCARE
+// MOTRIX GAME CENTRE
+// ==================================================
 
-const ITEMS = [
-  { type: 'gem', points: 5, color: '#65eaff' },
-  { type: 'coin', points: 2, color: '#ffd34e' },
-  { type: 'star', points: 10, color: '#fff078' },
-  { type: 'magnet', points: 0, color: '#ff75bd' },
-  { type: 'bomb', points: -5, color: '#ff536b' }
+const C = {
+  ink: '#354B43',
+  muted: '#74867D',
+  green: '#65977C',
+  darkGreen: '#426D57',
+  mint: '#E2F0E5',
+  cream: '#FFF9F1',
+  white: '#FFFFFF',
+  pink: '#E8A6B8',
+  blue: '#A4D5E5',
+  gold: '#E9BF73',
+  red: '#C86C72',
+  border: '#DCE6DD',
+  wood: '#DFC0A5'
+}
+
+const PETS = [
+  {
+    name: 'Milo',
+    type: 'Puppy',
+    fur: '#D7A779',
+    light: '#F4DBBC',
+    dark: '#AA7954',
+    room: '#E1EEE4'
+  },
+  {
+    name: 'Luna',
+    type: 'Kitten',
+    fur: '#B8B1CB',
+    light: '#EEE8F3',
+    dark: '#9389AE',
+    room: '#EEE5F3'
+  },
+  {
+    name: 'Bunny',
+    type: 'Rabbit',
+    fur: '#F1DDD0',
+    light: '#FFF5EB',
+    dark: '#D7ADAA',
+    room: '#F4E6E3'
+  },
+  {
+    name: 'Peanut',
+    type: 'Hamster',
+    fur: '#D9AD75',
+    light: '#FFF0D2',
+    dark: '#B98754',
+    room: '#E8EDDA'
+  }
 ]
 
-const TAU = Math.PI * 2
+const TOOLS = [
+  {
+    id: 'soap',
+    name: 'Soap',
+    instruction: 'Give your pet a bubble bath!',
+    color: '#F3DDE7'
+  },
+  {
+    id: 'shower',
+    name: 'Shower',
+    instruction: 'Wash away the bubbles!',
+    color: '#DFEEF5'
+  },
+  {
+    id: 'dryer',
+    name: 'Dryer',
+    instruction: 'Dry your pet’s fluffy fur!',
+    color: '#F8E6D3'
+  },
+  {
+    id: 'food',
+    name: 'Food',
+    instruction: 'Feed your hungry pet!',
+    color: '#F6EBCD'
+  },
+  {
+    id: 'brush',
+    name: 'Brush',
+    instruction: 'Brush your pet’s beautiful fur!',
+    color: '#E7E1F3'
+  },
+  {
+    id: 'bow',
+    name: 'Bow',
+    instruction: 'Give your pet a cute accessory!',
+    color: '#F5DFE4'
+  }
+]
 
-// ==========================================
-// DRAWING UTILITIES
-// ==========================================
+let settings
+let petIndex
+let step
+let tasks
+let shuffledTools = []
+let message
+let error
+let clock
+let effect
+let effectTime
+let buttons
+let complete
+let finished
+let happiness
+let dirt
+let soapy
+let wet
+let fed
+let groomed
+let decorated
 
-const rand = n => {
-  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453
-  return v - Math.floor(v)
-}
+// ==================================================
+// DIFFICULTY
+// ==================================================
 
-function grad(x, y, a, b, colors) {
-  const g = X.createLinearGradient(x, y, a, b)
+function difficulty() {
+  if (G.diff === 'slow' || G.diff === 'easy') {
+    return {
+      name: 'Easy',
+      pets: 2,
+      tasks: ['soap', 'shower', 'food'],
+      guidance: true
+    }
+  }
 
-  colors.forEach((c, i) =>
-    g.addColorStop(i / (colors.length - 1), c)
-  )
+  if (G.diff === 'fast' || G.diff === 'hard') {
+    return {
+      name: 'Hard',
+      pets: 4,
+      tasks: ['soap', 'shower', 'dryer', 'brush', 'food'],
+      guidance: false
+    }
+  }
 
-  return g
-}
-
-function poly(points, fill, stroke, width = 1) {
-  X.beginPath()
-
-  points.forEach(([x, y], i) =>
-    i ? X.lineTo(x, y) : X.moveTo(x, y)
-  )
-
-  X.closePath()
-  X.fillStyle = fill
-  X.fill()
-
-  if (stroke) {
-    X.strokeStyle = stroke
-    X.lineWidth = width
-    X.stroke()
+  return {
+    name: 'Normal',
+    pets: 3,
+    tasks: ['soap', 'shower', 'dryer', 'food'],
+    guidance: false
   }
 }
 
-function rect(x, y, w, h, r, fill, stroke) {
+// ==================================================
+// DRAWING UTILITIES
+// ==================================================
+
+function round(x, y, w, h, r, fill, stroke) {
   X.beginPath()
   X.roundRect(x, y, w, h, r)
   X.fillStyle = fill
@@ -72,1449 +171,1190 @@ function rect(x, y, w, h, r, fill, stroke) {
 
 function oval(x, y, rx, ry, fill) {
   X.beginPath()
-  X.ellipse(x, y, rx, ry, 0, 0, TAU)
+  X.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+  X.fillStyle = fill
+  X.fill()
+}
+
+function circle(x, y, r, fill) {
+  oval(x, y, r, r, fill)
+}
+
+function line(points, color, width = 2) {
+  X.beginPath()
+
+  points.forEach(([x, y], i) => {
+    if (i === 0) X.moveTo(x, y)
+    else X.lineTo(x, y)
+  })
+
+  X.strokeStyle = color
+  X.lineWidth = width
+  X.lineCap = 'round'
+  X.lineJoin = 'round'
+  X.stroke()
+}
+
+function poly(points, fill) {
+  X.beginPath()
+
+  points.forEach(([x, y], i) => {
+    if (i === 0) X.moveTo(x, y)
+    else X.lineTo(x, y)
+  })
+
+  X.closePath()
   X.fillStyle = fill
   X.fill()
 }
 
 function text(
-  s, x, y,
+  value, x, y,
   size = 16,
-  color = '#fff',
-  weight = 700
+  color = C.ink,
+  weight = 600,
+  align = 'center'
 ) {
   X.save()
 
-  X.font = `${weight} ${size}px "Trebuchet MS", sans-serif`
-  X.textAlign = 'center'
+  X.font =
+    `${weight} ${size}px "Trebuchet MS", Arial, sans-serif`
+
+  X.textAlign = align
   X.textBaseline = 'middle'
   X.fillStyle = color
-  X.fillText(s, x, y)
+  X.fillText(String(value), x, y)
 
   X.restore()
 }
 
-function line(points, color, width = 1) {
-  X.beginPath()
+function panel(x, y, w, h, fill = C.white) {
+  round(x, y + 3, w, h, 15, '#0000000D')
+  round(x, y, w, h, 15, fill, C.border)
+}
 
-  points.forEach(([x, y], i) =>
-    i ? X.lineTo(x, y) : X.moveTo(x, y)
+function inside(x, y, b) {
+  return (
+    x >= b.x &&
+    x <= b.x + b.w &&
+    y >= b.y &&
+    y <= b.y + b.h
   )
-
-  X.strokeStyle = color
-  X.lineWidth = width
-  X.lineCap = 'round'
-  X.stroke()
 }
 
-function spark(x, y, r, color) {
-  poly([
-    [x, y - r],
-    [x + r * .22, y - r * .22],
-    [x + r, y],
-    [x + r * .22, y + r * .22],
-    [x, y + r],
-    [x - r * .22, y + r * .22],
-    [x - r, y],
-    [x - r * .22, y - r * .22]
-  ], color)
+function hover(b) {
+  return inside(M.sx, M.sy, b)
 }
 
-// ==========================================
-// MAGICAL CRYSTALS
-// ==========================================
-
-function crystal(x, y, h, w, angle, palette) {
+function heart(x, y, s, color = C.pink) {
   X.save()
-
-  X.translate(x, y)
-  X.rotate(angle)
-
-  poly([
-    [-w, 0],
-    [-w, -h * .68],
-    [0, -h],
-    [w, -h * .68],
-    [w, 0]
-  ], palette[1])
-
-  poly([
-    [-w, 0],
-    [-w, -h * .68],
-    [0, -h],
-    [0, 0]
-  ], palette[0])
-
-  poly([
-    [0, -h],
-    [w, -h * .68],
-    [w, 0],
-    [0, 0]
-  ], palette[2])
-
-  line([
-    [0, -h],
-    [0, 0]
-  ], '#ffffff44')
-
-  X.restore()
-}
-
-// ==========================================
-// ANCIENT ROYAL ARCHWAYS
-// ==========================================
-
-function arch(x, y, s) {
-  X.save()
-
   X.translate(x, y)
   X.scale(s, s)
-  X.globalAlpha = .45
-
-  const stone = grad(
-    -80, 0, 80, 0,
-    ['#55466f', '#9b82a6', '#3e385f']
-  )
-
-  // Stone pillars
-
-  rect(-90, -180, 30, 180, 4, stone)
-  rect(60, -180, 30, 180, 4, stone)
-
-  // Curved archway
 
   X.beginPath()
-  X.arc(0, -180, 75, Math.PI, TAU)
-  X.strokeStyle = stone
-  X.lineWidth = 30
-  X.stroke()
-
-  // Golden decorative border
-
-  X.beginPath()
-  X.arc(0, -180, 89, Math.PI, TAU)
-  X.strokeStyle = '#c4a87a'
-  X.lineWidth = 3
-  X.stroke()
-
-  for (const a of [-75, 75]) {
-    rect(
-      a - 21, -184,
-      42, 12, 3,
-      '#b49b87'
-    )
-
-    rect(
-      a - 23, -12,
-      46, 12, 3,
-      '#b49b87'
-    )
-
-    line([
-      [a - 5, -165],
-      [a - 5, -20]
-    ], '#e2c9a144', 3)
-  }
-
-  spark(0, -269, 9, '#e4c994')
-
-  X.restore()
-}
-
-// ==========================================
-// LOST CRYSTAL KINGDOM BACKGROUND
-// ==========================================
-
-function background(t) {
-  X.save()
-
-  // Deep fantasy cavern gradient
-
-  X.fillStyle = grad(
-    0, 0, W, H,
-    [
-      '#17152f',
-      '#34315e',
-      '#194b59',
-      '#17182f'
-    ]
-  )
-
-  X.fillRect(0, 0, W, H)
-
-  // Magical ambient lighting
-
-  const halo = X.createRadialGradient(
-    W * .52,
-    H * .35,
-    10,
-    W * .52,
-    H * .35,
-    W * .57
-  )
-
-  halo.addColorStop(0, '#6d83ad66')
-  halo.addColorStop(1, '#15132d00')
-
-  X.fillStyle = halo
-  X.fillRect(0, 0, W, H)
-
-  // Layered cavern mountains
-
-  for (let layer = 0; layer < 3; layer++) {
-    const p = [[0, H]]
-
-    for (let x = 0; x <= W + 20; x += 40) {
-      p.push([
-        x,
-        H - 95 -
-        layer * 45 +
-        Math.sin(x * .012 + layer) * 30 -
-        rand(x + layer * 17) * 45
-      ])
-    }
-
-    p.push([W, H])
-
-    poly(
-      p,
-      [
-        '#302c50',
-        '#292743',
-        '#22243e'
-      ][layer]
-    )
-  }
-
-  // Ancient kingdom architecture
-
-  arch(W * .5, H - 65, 1.35)
-  arch(W * .18, H - 48, .78)
-  arch(W * .82, H - 48, .78)
-
-  // Cave ceiling formations
-
-  const roof = [
-    [0, 0],
-    [W, 0]
-  ]
-
-  for (let x = W; x >= 0; x -= 32) {
-    roof.push([
-      x,
-      18 +
-      rand(x + 8) * 32 +
-      (
-        Math.abs(x - W / 2) > W * .32
-          ? rand(x) * 65
-          : 0
-      )
-    ])
-  }
-
-  poly(roof, '#17162e')
-
-  // Animated magical light rays
-
-  for (let i = 0; i < 7; i++) {
-    const x =
-      i * 170 - 25 +
-      Math.sin(t * .2 + i) * 12
-
-    poly([
-      [x, 0],
-      [x + 24, 0],
-      [x + 145, H],
-      [x + 55, H]
-    ], '#a5e6ef08')
-  }
-
-  // Crystal colour palettes
-
-  const palettes = [
-    [
-      '#9fe4e4',
-      '#469da8',
-      '#28647d'
-    ],
-    [
-      '#c6a4ee',
-      '#8964bc',
-      '#594b94'
-    ],
-    [
-      '#e5b9d9',
-      '#a977ad',
-      '#694c85'
-    ]
-  ]
-
-  // Crystal garden positions
-
-  const gardens = [
-    [30, H - 16, 1.1, 0],
-    [110, H - 12, .65, 1],
-    [W - 30, H - 16, 1.1, 1],
-    [W - 115, H - 12, .7, 0],
-    [245, H - 10, .4, 2],
-    [W - 245, H - 10, .4, 2]
-  ]
-
-  for (const [x, y, s, k] of gardens) {
-    X.save()
-
-    X.globalAlpha = .65
-
-    oval(
-      x, y,
-      42 * s,
-      9 * s,
-      '#11162e'
-    )
-
-    crystal(
-      x - 18 * s,
-      y,
-      75 * s,
-      13 * s,
-      -.32,
-      palettes[k]
-    )
-
-    crystal(
-      x + 18 * s,
-      y,
-      88 * s,
-      15 * s,
-      .3,
-      palettes[k]
-    )
-
-    crystal(
-      x,
-      y,
-      118 * s,
-      19 * s,
-      0,
-      palettes[k]
-    )
-
-    X.restore()
-  }
-
-  // Elegant cavern floor
-
-  rect(
-    0,
-    H - 15,
-    W,
-    15,
-    0,
-    grad(
-      0, H - 15,
-      0, H,
-      ['#4d4964', '#24243c']
-    )
-  )
-
-  line([
-    [0, H - 15],
-    [W, H - 15]
-  ], '#b29b7b66', 2)
-
-  // Floating magical particles
-
-  for (let i = 0; i < 38; i++) {
-    const x =
-      (rand(i + 80) * W +
-      t * (2 + i % 3)) % W
-
-    const y = rand(i + 200) * H
-
-    const alpha =
-      .08 +
-      .15 * (1 + Math.sin(t + i)) / 2
-
-    oval(
-      x,
-      y,
-      1 + rand(i) * 1.4,
-      1 + rand(i) * 1.4,
-      `rgba(216,231,255,${alpha})`
-    )
-  }
-
-  // Small magical sparkles
-
-  for (let i = 0; i < 8; i++) {
-    spark(
-      rand(i + 700) * W,
-      80 + rand(i + 900) * (H - 160),
-      2 + Math.sin(t + i),
-      '#c8d9ed44'
-    )
-  }
-
-  X.restore()
-}
-
-// ==========================================
-// CUSTOM GOLDEN STAR SHAPE
-// ==========================================
-
-function starShape(r) {
-  return Array.from(
-    { length: 10 },
-    (_, i) => {
-      const a =
-        -Math.PI / 2 +
-        i * Math.PI / 5
-
-      const d =
-        i % 2 ? r * .46 : r
-
-      return [
-        Math.cos(a) * d,
-        Math.sin(a) * d
-      ]
-    }
-  )
-}
-
-// ==========================================
-// PREMIUM TREASURE COLLECTIBLES
-// ==========================================
-
-function itemArt(item) {
-  X.save()
-
-  X.translate(
-    item.x,
-    item.y + Math.sin(item.phase) * 4
-  )
-
-  X.rotate(item.rotation * .15)
-
-  const r = item.r
-
-  glow(
-    0,
-    0,
-    r * 2,
-    item.type === 'bomb'
-      ? '255,70,90'
-      : item.type === 'magnet'
-        ? '255,117,189'
-        : '100,210,255',
-    .35
-  )
-
-  // ========================================
-  // REALISTIC FACETED DIAMOND
-  // ========================================
-
-  if (item.type === 'gem') {
-    poly([
-      [-22, -7],
-      [-12, -19],
-      [12, -19],
-      [22, -7],
-      [0, 22]
-    ],
-      grad(
-        -20, -20,
-        20, 20,
-        [
-          '#d6ffff',
-          '#45d8f4',
-          '#3864cb'
-        ]
-      ),
-      '#c7ffff',
-      1.5
-    )
-
-    poly([
-      [-22, -7],
-      [0, -7],
-      [0, 22]
-    ], '#4d9de4')
-
-    poly([
-      [0, -7],
-      [22, -7],
-      [0, 22]
-    ], '#216fb8')
-
-    poly([
-      [-12, -19],
-      [0, -7],
-      [12, -19]
-    ], '#e0ffff')
-
-    line([
-      [-22, -7],
-      [22, -7]
-    ], '#eaffff')
-
-    spark(-10, -12, 5, '#fff')
-  }
-
-  // ========================================
-  // SHINY GOLD COIN
-  // ========================================
-
-  else if (item.type === 'coin') {
-    oval(
-      2, 2,
-      20, 22,
-      '#a76a24'
-    )
-
-    oval(
-      0, 0,
-      19, 21,
-      grad(
-        -18, -20,
-        18, 20,
-        [
-          '#fff3ae',
-          '#f5bd43',
-          '#d88a26'
-        ]
-      )
-    )
-
-    X.beginPath()
-    X.ellipse(0, 0, 14, 16, 0, 0, TAU)
-    X.strokeStyle = '#fff0a0'
-    X.lineWidth = 2
-    X.stroke()
-
-    text(
-      '$',
-      0, 1,
-      25,
-      '#a36a22'
-    )
-
-    spark(
-      -10, -13,
-      4,
-      '#fff8cf'
-    )
-  }
-
-  // ========================================
-  // MAGICAL GOLDEN STAR
-  // ========================================
-
-  else if (item.type === 'star') {
-    poly(
-      starShape(23),
-      grad(
-        -20, -22,
-        18, 23,
-        [
-          '#fffbd1',
-          '#ffd85e',
-          '#ed9b27'
-        ]
-      ),
-      '#fff3a3',
-      2
-    )
-
-    poly([
-      [0, -23],
-      [0, 0],
-      [-22, -7],
-      [-10, -4]
-    ], '#fff8c5')
-
-    spark(-5, -8, 4, '#fff')
-  }
-
-  // ========================================
-  // MAGNET POWER-UP
-  // ========================================
-
-  else if (item.type === 'magnet') {
-    X.beginPath()
-    X.arc(0, 0, 13, 0, Math.PI)
-    X.strokeStyle = '#ed659e'
-    X.lineWidth = 12
-    X.stroke()
-
-    rect(
-      -19, -19,
-      12, 20,
-      3,
-      '#ed659e'
-    )
-
-    rect(
-      7, -19,
-      12, 20,
-      3,
-      '#ed659e'
-    )
-
-    rect(
-      -19, -19,
-      12, 8,
-      2,
-      '#e9f5ff'
-    )
-
-    rect(
-      7, -19,
-      12, 8,
-      2,
-      '#e9f5ff'
-    )
-
-    line([
-      [-15, -7],
-      [-15, 0]
-    ], '#ffb9d5', 2)
-
-    spark(0, -19, 5, '#fff')
-  }
-
-  // ========================================
-  // DANGEROUS BOMB
-  // ========================================
-
-  else {
-    oval(
-      0, 3,
-      20, 20,
-      grad(
-        -15, -17,
-        18, 20,
-        [
-          '#737b9b',
-          '#34364c',
-          '#17182b'
-        ]
-      )
-    )
-
-    // Glossy highlight
-
-    oval(
-      -7, -4,
-      6, 4,
-      '#aeb5ce88'
-    )
-
-    // Fuse connector
-
-    rect(
-      -6, -21,
-      12, 8,
-      2,
-      '#a68b75'
-    )
-
-    // Burning fuse
-
-    line([
-      [0, -21],
-      [3, -27],
-      [12, -29]
-    ], '#e3b478', 3)
-
-    spark(
-      13, -29,
-      6,
-      '#ffb84d'
-    )
-
-    // Warning outline
-
-    X.beginPath()
-    X.arc(0, 3, 22, 0, TAU)
-    X.strokeStyle = '#ff647b'
-    X.lineWidth = 1.5
-    X.stroke()
-
-    text(
-      '!',
-      0, 4,
-      22,
-      '#ff8b97'
-    )
-  }
-
-  X.restore()
-}
-
-// ==========================================
-// LUXURIOUS ROYAL TREASURE CHEST
-// ==========================================
-
-function chest(x, y, t) {
-  X.save()
-
-  X.translate(x, y)
-
-  // Ground shadow
-
-  oval(
-    0, 34,
-    51, 9,
-    '#11142788'
-  )
-
-  // Open chest rim
-
-  oval(
-    0, -14,
-    48, 13,
-    '#9c6b35'
-  )
-
-  // Dark chest interior
-
-  oval(
-    0, -15,
-    41, 8,
-    '#201b35'
-  )
-
-  // Main chest body
-
-  poly([
-    [-43, -14],
-    [43, -14],
-    [35, 27],
-    [26, 33],
-    [-26, 33],
-    [-35, 27]
-  ],
-    grad(
-      0, -14,
-      0, 33,
-      [
-        '#9b5279',
-        '#683a63',
-        '#3d284b'
-      ]
-    ),
-    '#d6a34f',
-    2
-  )
-
-  // Golden metal straps
-
-  for (const a of [-30, 30]) {
-    poly([
-      [a - 5, -13],
-      [a + 5, -13],
-      [a + 4, 30],
-      [a - 4, 30]
-    ],
-      grad(
-        a - 5, 0,
-        a + 5, 0,
-        [
-          '#9c632d',
-          '#ffe09a',
-          '#c58b39'
-        ]
-      )
-    )
-  }
-
-  // Golden top border
-
-  rect(
-    -48, -18,
-    96, 8,
-    4,
-    grad(
-      0, -18,
-      0, -10,
-      [
-        '#fff0b2',
-        '#d6a34f'
-      ]
-    )
-  )
-
-  // Royal golden lock
-
-  rect(
-    -11, -3,
-    22, 22,
-    5,
-    grad(
-      -11, -3,
-      11, 19,
-      [
-        '#fff0ae',
-        '#b77a32'
-      ]
-    )
-  )
-
-  // Decorative turquoise gemstone
-
-  poly([
-    [0, 1],
-    [6, 7],
-    [0, 14],
-    [-6, 7]
-  ],
-    '#78dce4',
-    '#d9ffff'
-  )
-
-  // Animated golden sparkle
-
-  spark(
-    -38,
-    -16,
-    3 + Math.sin(t * 3),
-    '#fff1c4'
-  )
-
-  X.restore()
-}
-
-// ==========================================
-// CUSTOM HEART ICONS
-// ==========================================
-
-function heart(x, y, active) {
-  X.save()
-
-  X.translate(x, y)
-
-  X.beginPath()
-  X.moveTo(0, 9)
-
-  X.bezierCurveTo(
-    -23, -5,
-    -9, -17,
-    0, -8
-  )
-
-  X.bezierCurveTo(
-    9, -17,
-    23, -5,
-    0, 9
-  )
-
-  X.fillStyle =
-    active
-      ? '#ff829e'
-      : '#55516d'
-
+  X.moveTo(0, 8)
+  X.bezierCurveTo(-30, -10, -13, -28, 0, -14)
+  X.bezierCurveTo(13, -28, 30, -10, 0, 8)
+  X.fillStyle = color
   X.fill()
 
   X.restore()
 }
 
-// ==========================================
-// MODERN GAME HUD
-// ==========================================
+function sparkle(x, y, r, color = C.gold) {
+  poly([
+    [x, y - r],
+    [x + r * .25, y - r * .25],
+    [x + r, y],
+    [x + r * .25, y + r * .25],
+    [x, y + r],
+    [x - r * .25, y + r * .25],
+    [x - r, y],
+    [x - r * .25, y - r * .25]
+  ], color)
+}
 
-function hud(game) {
+function button(id, label, x, y, w, h) {
+  const b = { id, x, y, w, h }
+
+  round(x, y + 3, w, h, 10, C.darkGreen)
+
+  round(
+    x, y, w, h, 10,
+    hover(b) ? C.darkGreen : C.green
+  )
+
+  text(label, x + w / 2, y + h / 2, 15, C.white, 800)
+
+  buttons.push(b)
+}
+
+// ==================================================
+// TOOL ILLUSTRATIONS
+// ==================================================
+
+function drawSoap(x, y, s) {
   X.save()
+  X.translate(x, y)
+  X.scale(s, s)
 
-  // Compact lives panel
-  rect(
-    22, 110,
-    170, 42,
-    12,
-    '#18172edb',
-    '#b5a3d34d'
-  )
+  round(-30, -10, 60, 38, 14, '#D88FA9')
+  round(-30, -15, 60, 36, 14, '#F0B8CD')
+  round(-21, -7, 42, 20, 9, '#F8D3E0')
 
-  text(
-    'LIVES',
-    55, 131,
-    11,
-    '#c6c1df'
-  )
+  circle(-20, -25, 10, '#D4EDF5')
+  circle(6, -30, 13, '#E3F4F8')
+  circle(26, -19, 8, '#C4E4EF')
 
-  for (let i = 0; i < 3; i++) {
-    heart(
-      92 + i * 32,
-      131,
-      i < game.lives
-    )
-  }
+  circle(2, -34, 4, C.white)
 
-  // Power-up indicators
-  let y = 162
+  X.restore()
+}
 
-  const powers = [
-    ['MAGNET', game.magnetTime, 7, '#f59acb'],
-    ['SHIELD', game.shieldTime, 2.5, '#8cf5ff']
-  ]
+function drawShower(x, y, s) {
+  X.save()
+  X.translate(x, y)
+  X.scale(s, s)
 
-  for (const [name, value, max, color] of powers) {
-    if (value <= 0) continue
+  X.beginPath()
+  X.moveTo(-22, 35)
+  X.lineTo(-22, -13)
+  X.quadraticCurveTo(-22, -40, 10, -29)
 
-    rect(
-      22, y,
-      170, 28,
-      9,
-      '#17172ddd'
-    )
+  X.strokeStyle = '#8BA9AD'
+  X.lineWidth = 9
+  X.lineCap = 'round'
+  X.stroke()
 
-    text(name, 60, y + 14, 11, color)
+  X.save()
+  X.translate(12, -19)
+  X.rotate(-.4)
+  oval(0, 0, 23, 10, '#9DBCC2')
+  oval(0, 5, 21, 7, '#CDE1E4')
+  X.restore()
 
-    rect(
-      100, y + 11,
-      55, 6,
-      3,
-      '#ffffff22'
-    )
-
-    rect(
-      100, y + 11,
-      55 * Math.min(1, value / max),
-      6,
-      3,
-      color
-    )
-
-    text(
-      Math.ceil(value) + 's',
-      175, y + 14,
-      10,
-      color
-    )
-
-    y += 36
+  for (let i = 0; i < 4; i++) {
+    line([
+      [i * 11 - 3, -4],
+      [i * 11 - 7, 14]
+    ], '#79BFE0', 3)
   }
 
   X.restore()
 }
 
-// ==========================================
-// MAIN TREASURE CATCHER GAME
-// ==========================================
+function drawDryer(x, y, s) {
+  X.save()
+  X.translate(x, y)
+  X.scale(s, s)
 
-export default {
-  goal: 60,
+  round(-13, 8, 19, 35, 6, '#BB7D87')
+  round(-30, -25, 52, 36, 14, '#E8A5B0')
 
-  trail: '#ffd34e',
+  poly([
+    [15, -22],
+    [38, -17],
+    [38, 3],
+    [15, 9]
+  ], '#D38D9A')
 
-  pname: '💎 TREASURE CATCHER',
+  circle(-16, -7, 10, '#F5CAD1')
+  round(-12, 15, 9, 8, 3, C.white)
 
-  hint: 'Move your basket to catch treasure. Avoid bombs!',
+  line([[43, -12], [53, -12]], '#A4C9CF', 2)
+  line([[43, 0], [57, 0]], '#A4C9CF', 2)
 
-  // ========================================
-  // INITIALIZATION
-  // ========================================
+  X.restore()
+}
+
+function drawFood(x, y, s) {
+  X.save()
+  X.translate(x, y)
+  X.scale(s, s)
+
+  oval(0, 24, 36, 7, '#00000012')
+
+  poly([
+    [-35, -5],
+    [35, -5],
+    [26, 24],
+    [-26, 24]
+  ], '#D5A458')
+
+  oval(0, -5, 35, 12, '#A77C4C')
+
+  for (let i = 0; i < 8; i++) {
+    circle(
+      -24 + i % 4 * 16,
+      -9 - Math.floor(i / 4) * 8,
+      8,
+      i % 2 ? '#C18A53' : '#B77C45'
+    )
+  }
+
+  circle(0, 11, 5, '#FFF0C6')
+  circle(-7, 4, 3, '#FFF0C6')
+  circle(0, 2, 3, '#FFF0C6')
+  circle(7, 4, 3, '#FFF0C6')
+
+  X.restore()
+}
+
+function drawBrush(x, y, s) {
+  X.save()
+  X.translate(x, y)
+  X.scale(s, s)
+  X.rotate(-.45)
+
+  round(-8, 0, 16, 43, 7, '#A58DC3')
+  round(-25, -36, 50, 49, 14, '#C7B4DE')
+  round(-19, -30, 38, 37, 10, '#E9DDF4')
+
+  for (let i = 0; i < 12; i++) {
+    circle(
+      -12 + i % 3 * 12,
+      -23 + Math.floor(i / 3) * 9,
+      2.5,
+      '#9D88BA'
+    )
+  }
+
+  X.restore()
+}
+
+function drawBow(x, y, s) {
+  X.save()
+  X.translate(x, y)
+  X.scale(s, s)
+
+  poly([
+    [0, 0],
+    [-30, -20],
+    [-30, 20]
+  ], '#E5A0B5')
+
+  poly([
+    [0, 0],
+    [30, -20],
+    [30, 20]
+  ], '#E5A0B5')
+
+  circle(0, 0, 10, '#C97F98')
+
+  X.restore()
+}
+
+function drawTool(id, x, y, s = 1) {
+  if (id === 'soap') drawSoap(x, y, s)
+  else if (id === 'shower') drawShower(x, y, s)
+  else if (id === 'dryer') drawDryer(x, y, s)
+  else if (id === 'food') drawFood(x, y, s)
+  else if (id === 'brush') drawBrush(x, y, s)
+  else drawBow(x, y, s)
+}
+
+// ==================================================
+// PET ILLUSTRATION
+// ==================================================
+
+function drawPet(x, y, s = 1) {
+  const pet = PETS[petIndex]
+  const happy = complete || happiness >= 75
+
+  X.save()
+  X.translate(x, y + Math.sin(clock * 2) * 2)
+  X.scale(s, s)
+
+  // Ground shadow
+  oval(0, 106, 100, 13, '#00000012')
+
+  // Animated tail
+  X.save()
+  X.translate(58, 54)
+  X.rotate(Math.sin(clock * (happy ? 7 : 2)) * .18)
+
+  X.beginPath()
+  X.moveTo(0, 0)
+  X.quadraticCurveTo(70, -20, 53, -65)
+  X.strokeStyle = pet.fur
+  X.lineWidth = 23
+  X.lineCap = 'round'
+  X.stroke()
+
+  X.restore()
+
+  // Body
+  oval(0, 49, 67, 58, pet.fur)
+  oval(0, 58, 40, 42, pet.light)
+
+  // Feet
+  oval(-43, 94, 29, 17, pet.light)
+  oval(43, 94, 29, 17, pet.light)
+
+  // Ears
+  if (pet.type === 'Puppy') {
+    X.save()
+    X.translate(-65, -40)
+    X.rotate(.28)
+    oval(0, 0, 28, 54, pet.dark)
+    X.restore()
+
+    X.save()
+    X.translate(65, -40)
+    X.rotate(-.28)
+    oval(0, 0, 28, 54, pet.dark)
+    X.restore()
+  }
+
+  else if (pet.type === 'Kitten') {
+    poly([
+      [-67, -52],
+      [-72, -123],
+      [-15, -84]
+    ], pet.fur)
+
+    poly([
+      [67, -52],
+      [72, -123],
+      [15, -84]
+    ], pet.fur)
+
+    poly([
+      [-59, -75],
+      [-61, -106],
+      [-34, -83]
+    ], C.pink)
+
+    poly([
+      [59, -75],
+      [61, -106],
+      [34, -83]
+    ], C.pink)
+  }
+
+  else if (pet.type === 'Rabbit') {
+    X.save()
+    X.translate(-32, -101)
+    X.rotate(-.16)
+    oval(0, -20, 20, 57, pet.fur)
+    oval(0, -20, 10, 43, '#E7B6BE')
+    X.restore()
+
+    X.save()
+    X.translate(32, -101)
+    X.rotate(.16)
+    oval(0, -20, 20, 57, pet.fur)
+    oval(0, -20, 10, 43, '#E7B6BE')
+    X.restore()
+  }
+
+  else {
+    circle(-56, -86, 25, pet.dark)
+    circle(56, -86, 25, pet.dark)
+    circle(-56, -86, 15, C.pink)
+    circle(56, -86, 15, C.pink)
+  }
+
+  // Head
+  oval(0, -38, 79, 69, pet.fur)
+
+  // Face markings
+  oval(0, -11, 45, 32, pet.light)
+
+  if (pet.type === 'Hamster') {
+    oval(-48, -8, 29, 27, pet.light)
+    oval(48, -8, 29, 27, pet.light)
+  }
+
+  // Blinking and happy eyes
+  const blink = clock % 4.5 > 4.35
+
+  if (happy || blink) {
+    for (const px of [-31, 31]) {
+      X.beginPath()
+      X.moveTo(px - 10, -43)
+      X.quadraticCurveTo(px, -59, px + 10, -43)
+      X.strokeStyle = '#51453E'
+      X.lineWidth = 4
+      X.lineCap = 'round'
+      X.stroke()
+    }
+  } else {
+    for (const px of [-31, 31]) {
+      oval(px, -44, 10, 14, '#51453E')
+      circle(px + 3, -49, 3.5, C.white)
+    }
+  }
+
+  // Nose
+  oval(0, -21, 12, 8, '#62504A')
+
+  // Mouth
+  X.beginPath()
+  X.moveTo(0, -13)
+  X.lineTo(0, -5)
+  X.quadraticCurveTo(-10, 8, -19, -3)
+  X.moveTo(0, -5)
+  X.quadraticCurveTo(10, 8, 19, -3)
+  X.strokeStyle = '#62504A'
+  X.lineWidth = 3
+  X.stroke()
+
+  if (happy) {
+    oval(0, 8, 12, 9, '#A86670')
+    oval(0, 12, 8, 5, '#EBA7B3')
+  }
+
+  // Rosy cheeks
+  oval(-53, -19, 13, 7, '#E9A6A5')
+  oval(53, -19, 13, 7, '#E9A6A5')
+
+  // Whiskers
+  if (pet.type !== 'Puppy') {
+    for (let i = 0; i < 3; i++) {
+      line([
+        [-48, -10 + i * 7],
+        [-83, -16 + i * 12]
+      ], pet.dark, 1.5)
+
+      line([
+        [48, -10 + i * 7],
+        [83, -16 + i * 12]
+      ], pet.dark, 1.5)
+    }
+  }
+
+  // Dirty fur
+  if (dirt) {
+    const spots = [
+      [-49, -65],
+      [45, -26],
+      [-33, 43],
+      [29, 65],
+      [-51, 91]
+    ]
+
+    spots.forEach(([px, py], i) => {
+      oval(px, py, 13, 8, '#9F795B')
+      circle(px + 8, py - 7, 4 + i % 3, '#B18B6D')
+    })
+  }
+
+  // Soap bubbles
+  if (soapy) {
+    for (let i = 0; i < 24; i++) {
+      const px = -64 + (i * 37) % 130
+      const py = 12 + (i * 29) % 80
+      const r = 9 + i % 4 * 4
+
+      circle(px, py, r, '#BFDDE8')
+      circle(px, py - 1, r - 1.5, '#F4FCFF')
+      circle(px - 3, py - 5, 3, C.white)
+    }
+
+    circle(-20, -100, 16, '#E8F8FC')
+    circle(0, -107, 20, '#F4FCFF')
+    circle(20, -100, 14, '#E8F8FC')
+  }
+
+  // Water droplets
+  if (wet) {
+    for (let i = 0; i < 8; i++) {
+      const px = -55 + (i * 29) % 110
+      const py = -70 + (i * 43) % 150
+
+      poly([
+        [px, py - 10],
+        [px - 5, py],
+        [px + 5, py]
+      ], '#82C7E1')
+
+      circle(px, py, 5, '#82C7E1')
+    }
+  }
+
+  if (decorated || complete) {
+    drawBow(0, 27, .65)
+  }
+
+  if (groomed) {
+    sparkle(-72, -65, 8)
+    sparkle(76, 25, 7)
+  }
+
+  X.restore()
+}
+
+// ==================================================
+// DAYCARE ROOM
+// ==================================================
+
+function drawRoom() {
+  const pet = PETS[petIndex]
+
+  X.fillStyle = pet.room
+  X.fillRect(0, 0, W, H)
+
+  X.fillStyle = '#F6F1E8'
+  X.fillRect(0, 0, W, 65)
+
+  // Wallpaper details
+  for (let i = 0; i < 12; i++) {
+    round(i * 90, 65, 2, 365, 1, '#FFFFFF50')
+  }
+
+  X.fillStyle = C.wood
+  X.fillRect(0, 430, W, H - 430)
+
+  for (let i = 0; i < 10; i++) {
+    line([
+      [i * 110, 430],
+      [i * 110 - 40, H]
+    ], '#C9AA91', 1)
+  }
+
+  round(0, 422, W, 9, 0, '#C5AB93')
+}
+
+function drawWindow(x, y) {
+  round(x, y, 105, 123, 38, '#C6D8CC')
+  round(x + 6, y + 6, 93, 111, 33, '#C4E4EE')
+
+  circle(x + 73, y + 31, 15, '#FFF1B9')
+
+  oval(x + 33, y + 75, 27, 11, '#F5FCFF')
+  oval(x + 49, y + 67, 18, 15, '#F5FCFF')
+
+  line([
+    [x + 52, y + 8],
+    [x + 52, y + 115]
+  ], C.white, 5)
+
+  line([
+    [x + 7, y + 63],
+    [x + 98, y + 63]
+  ], C.white, 5)
+
+  round(x - 7, y + 117, 119, 9, 4, '#B6A28D')
+}
+
+function drawShelf(x, y) {
+  round(x, y + 51, 108, 9, 4, '#C3A185')
+
+  round(x + 12, y + 12, 22, 39, 6, '#E8A7BC')
+  round(x + 17, y + 4, 12, 11, 3, '#D38BA6')
+  round(x + 16, y + 25, 14, 12, 3, C.white)
+
+  round(x + 45, y + 22, 24, 29, 5, '#A5C9B2')
+  round(x + 48, y + 17, 18, 7, 3, '#80A98F')
+
+  round(x + 79, y + 29, 21, 22, 5, '#EACD91')
+}
+
+// ==================================================
+// HEADER
+// ==================================================
+
+function drawHeader() {
+  panel(32, 72, 896, 62)
+
+  text(
+    'Little Pet Daycare',
+    50, 93, 23,
+    C.ink, 800, 'left'
+  )
+
+  text(
+    `${settings.name} mode  /  Pet ${petIndex + 1} of ${settings.pets}`,
+    50, 117, 12,
+    C.muted, 600, 'left'
+  )
+
+  const start = 690
+
+  for (let i = 0; i < settings.pets; i++) {
+    const px = start + i * 58
+
+    circle(
+      px, 102, 20,
+      i < petIndex
+        ? C.mint
+        : i === petIndex
+          ? '#F7E3C2'
+          : '#F0F2EF'
+    )
+
+    if (i < petIndex) {
+      text('✓', px, 102, 20, C.green, 800)
+    } else {
+      text(i + 1, px, 102, 15, C.ink, 800)
+    }
+  }
+
+  round(32, 142, 896, 6, 3, '#D6E2D7')
+
+  const progress =
+    (petIndex + step / tasks.length) / settings.pets
+
+  if (progress > 0) {
+    round(
+      32, 142,
+      896 * Math.min(1, progress),
+      6, 3, C.green
+    )
+  }
+}
+
+// ==================================================
+// PET CARE CHECKLIST
+// ==================================================
+
+function drawChecklist() {
+  const pet = PETS[petIndex]
+
+  panel(32, 160, 250, 273, '#FFFDF8')
+
+  text(pet.name, 50, 182, 24, C.ink, 800, 'left')
+
+  text(
+    `Your little ${pet.type.toLowerCase()}`,
+    50, 207, 12,
+    C.muted, 600, 'left'
+  )
+
+  heart(252, 191, .6)
+
+  text(
+    'Happiness',
+    50, 237, 12,
+    C.muted, 700, 'left'
+  )
+
+  text(
+    `${happiness}%`,
+    264, 237, 12,
+    C.green, 800, 'right'
+  )
+
+  round(50, 250, 214, 10, 5, '#E5EDE4')
+
+  if (happiness > 0) {
+    round(
+      50, 250,
+      214 * happiness / 100,
+      10, 5, C.green
+    )
+  }
+
+  text(
+    'CARE CHECKLIST',
+    50, 279, 11,
+    C.muted, 800, 'left'
+  )
+
+  tasks.forEach((id, i) => {
+    const tool = TOOLS.find(t => t.id === id)
+    const y = 292 + i * 26
+
+    const done = i < step
+    const active = i === step && !complete
+
+    round(
+      48, y, 218, 23, 6,
+      done
+        ? C.mint
+        : active
+          ? '#FAE8C9'
+          : '#F3F3EF'
+    )
+
+    circle(
+      61, y + 11.5, 7,
+      done ? C.green : C.white
+    )
+
+    text(
+      done ? '✓' : i + 1,
+      61, y + 11.5, 9,
+      done ? C.white : C.muted, 800
+    )
+
+    text(
+      tool.name,
+      76, y + 11.5, 12,
+      C.ink, 700, 'left'
+    )
+
+    if (active) {
+      text(
+        'NOW',
+        252, y + 11.5, 9,
+        '#B78B43', 800, 'right'
+      )
+    }
+  })
+}
+
+// ==================================================
+// PET CARE STATION
+// ==================================================
+
+function drawStation() {
+  const pet = PETS[petIndex]
+
+  panel(298, 160, 630, 273, '#FFFDF8')
+
+  X.save()
+
+  X.beginPath()
+  X.roundRect(308, 170, 610, 253, 11)
+  X.clip()
+
+  X.fillStyle = pet.room
+  X.fillRect(308, 170, 610, 253)
+
+  X.fillStyle = '#E8CEB6'
+  X.fillRect(308, 371, 610, 52)
+
+  drawWindow(328, 205)
+  drawShelf(794, 231)
+
+  // Soft rug
+  oval(613, 394, 142, 22, '#D1B7A6')
+  oval(613, 390, 140, 21, '#F6E9DB')
+
+  // Pet
+  drawPet(613, 312, .76)
+
+  // Feeding bowl
+  if (fed) {
+    drawFood(745, 387, .65)
+  }
+
+  // Status label
+  round(320, 180, 118, 25, 8, C.white)
+
+  text(
+    complete
+      ? 'Happy pet!'
+      : dirt
+        ? 'Needs a bath'
+        : soapy
+          ? 'Soapy fur'
+          : wet
+            ? 'Wet fur'
+            : 'Feeling good',
+    379, 192.5, 11,
+    C.darkGreen, 700
+  )
+
+  drawEffects()
+
+  X.restore()
+
+  if (complete) {
+    button(
+      'next',
+      petIndex === settings.pets - 1
+        ? 'View results'
+        : 'Meet next pet',
+      754, 386, 158, 29
+    )
+  }
+}
+
+// ==================================================
+// ANIMATED CARE EFFECTS
+// ==================================================
+
+function drawEffects() {
+  if (effectTime <= 0) return
+
+  const p = 1 - effectTime / 1.1
+
+  if (effect === 'soap') {
+    for (let i = 0; i < 15; i++) {
+      const px = 555 + i * 29 % 120
+      const py = 350 - p * 120 - i % 4 * 12
+      const r = 5 + i % 4 * 3
+
+      circle(px, py, r, '#C2E5EF')
+      circle(px - 2, py - 2, r * .65, '#F7FFFF')
+    }
+  }
+
+  else if (effect === 'shower') {
+    for (let i = 0; i < 18; i++) {
+      const px = 550 + i * 31 % 130
+      const py = 210 + (p * 190 + i * 17) % 170
+
+      line([
+        [px, py],
+        [px - 4, py + 12]
+      ], '#78BFE1', 3)
+    }
+  }
+
+  else if (effect === 'dryer') {
+    for (let i = 0; i < 7; i++) {
+      const px = 720 - p * 120
+      const py = 250 + i * 15
+
+      line([
+        [px, py],
+        [px - 25, py + 4],
+        [px - 45, py]
+      ], '#FFFFFF', 3)
+    }
+  }
+
+  else {
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3
+
+      const px = 613 + Math.cos(a) * (65 + p * 40)
+      const py = 295 + Math.sin(a) * 45 - p * 25
+
+      if (effect === 'food') {
+        heart(px, py, .5, C.pink)
+      } else {
+        sparkle(px, py, 7)
+      }
+    }
+  }
+}
+
+// ==================================================
+// TOOL CARDS
+// ==================================================
+
+function drawTools() {
+  const current = tasks[step]
+
+  const gap = 10
+  const cardW = (896 - gap * 5) / 6
+
+  shuffledTools.forEach((tool, i) => {
+    const x = 32 + i * (cardW + gap)
+    const y = 450
+
+    const b = {
+      id: tool.id,
+      x,
+      y,
+      w: cardW,
+      h: 100
+    }
+
+    const used = tasks.slice(0, step).includes(tool.id)
+
+    const active =
+      !complete &&
+      current === tool.id &&
+      settings.guidance
+
+    round(x, y + 3, cardW, 100, 12, '#C8B6A5')
+
+    round(
+      x, y, cardW, 100, 12,
+      used
+        ? C.mint
+        : active
+          ? '#FFF1D6'
+          : hover(b) && !complete
+            ? tool.color
+            : C.white,
+      active ? '#D9B46C' : C.border
+    )
+
+    drawTool(
+      tool.id,
+      x + cardW / 2,
+      y + 36,
+      .65
+    )
+
+    text(
+      tool.name,
+      x + cardW / 2,
+      y + 72,
+      13, C.ink, 800
+    )
+
+    text(
+      used
+        ? 'DONE ✓'
+        : active
+          ? 'USE THIS'
+          : 'SELECT',
+      x + cardW / 2,
+      y + 89,
+      9,
+      used || active ? C.green : C.muted,
+      800
+    )
+
+    if (!complete) {
+      buttons.push(b)
+    }
+  })
+}
+
+// ==================================================
+// FEEDBACK BAR
+// ==================================================
+
+function drawFeedback() {
+  const w = 580
+  const h = 30
+
+  const x = (W - w) / 2
+  const y = 562
+
+  round(
+    x, y, w, h, 10,
+    error ? '#FBE4E3' : C.white
+  )
+
+  circle(
+    x + 16,
+    y + h / 2,
+    4,
+    error ? C.red : C.green
+  )
+
+  text(
+    message,
+    W / 2,
+    y + h / 2,
+    13,
+    error ? C.red : C.darkGreen,
+    700
+  )
+}
+
+// ==================================================
+// GAME LOGIC
+// ==================================================
+
+function startPet() {
+  tasks = [...settings.tasks]
+
+  // Randomise tool positions for every new pet
+  shuffledTools = [...TOOLS]
+
+  for (let i = shuffledTools.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+
+    ;[shuffledTools[i], shuffledTools[j]] = [
+      shuffledTools[j],
+      shuffledTools[i]
+    ]
+  }
+
+  step = 0
+  happiness = 0
+
+  dirt = true
+  soapy = false
+  wet = false
+  fed = false
+  groomed = false
+  decorated = false
+
+  complete = false
+  effect = ''
+  effectTime = 0
+  error = false
+
+  message =
+    `${PETS[petIndex].name} needs your help! ${TOOLS.find(t => t.id === tasks[0]).instruction}`
+}
+
+function useTool(id, x, y) {
+  if (complete) return
+
+  const required = tasks[step]
+
+  if (id !== required) {
+    error = true
+
+    message =
+      `Try the ${TOOLS.find(t => t.id === required).name.toLowerCase()} first!`
+
+    sfx(250, .12)
+
+    return
+  }
+
+  error = false
+  effect = id
+  effectTime = 1.1
+
+  if (id === 'soap') {
+    dirt = false
+    soapy = true
+  }
+
+  else if (id === 'shower') {
+    dirt = false
+    soapy = false
+    wet = tasks.includes('dryer')
+  }
+
+  else if (id === 'dryer') {
+    wet = false
+  }
+
+  else if (id === 'food') {
+    fed = true
+  }
+
+  else if (id === 'brush') {
+    groomed = true
+  }
+
+  else if (id === 'bow') {
+    decorated = true
+  }
+
+  G.hits++
+
+  add(20, x, y)
+
+  burst(613, 300, C.pink, 14)
+  ring(613, 300, 45, C.white)
+
+  sfx(750 + step * 100, .15, 'triangle')
+
+  step++
+
+  happiness = Math.round(
+    step / tasks.length * 100
+  )
+
+  if (step >= tasks.length) {
+    complete = true
+    happiness = 100
+    decorated = true
+
+    add(30, 613, 300)
+
+    confetti(613, 260, 45)
+
+    sfx(1200, .35, 'triangle')
+
+    message =
+      `Wonderful! ${PETS[petIndex].name} is clean, full and happy!`
+
+    return
+  }
+
+  const next = TOOLS.find(
+    t => t.id === tasks[step]
+  )
+
+  message = `Great job! ${next.instruction}`
+}
+
+// ==================================================
+// MAIN GAME
+// ==================================================
+
+const treasure = {
+  untimed: true,
+
+  goal: 180,
+
+  trail: '#E8A6B8',
+
+  pname: 'LITTLE PET DAYCARE',
+
+  hint: 'Choose the correct tools and care for your adorable pets!',
 
   init() {
-    this.items = []
-    this.spawnTimer = 0
-    this.time = 0
-    this.lives = 3
+    settings = difficulty()
 
-    this.basketX = W / 2
-    this.basketY = H - 72
+    petIndex = 0
+    clock = 0
+    buttons = []
+    finished = false
 
-    this.magnetTime = 0
-    this.shieldTime = 0
-    this.flash = 0
+    this.goal =
+      settings.pets *
+      (settings.tasks.length * 20 + 30)
 
-    this.message = 'CATCH THE TREASURE!'
-    this.messageTime = 2
-
-    this.caught = 0
+    startPet()
   },
-
-  // ========================================
-  // GAME UPDATE
-  // ========================================
 
   update(dt) {
-    const speed = S[G.diff].sp
+    clock += dt
 
-    this.time += dt
-    this.spawnTimer -= dt
-
-    this.magnetTime = Math.max(
+    effectTime = Math.max(
       0,
-      this.magnetTime - dt
+      effectTime - dt
     )
-
-    this.shieldTime = Math.max(
-      0,
-      this.shieldTime - dt
-    )
-
-    this.flash = Math.max(
-      0,
-      this.flash - dt
-    )
-
-    this.messageTime = Math.max(
-      0,
-      this.messageTime - dt
-    )
-
-    // Follow MOTRIX horizontal movement
-
-    this.basketX +=
-      (M.sx - this.basketX) *
-      Math.min(1, dt * 12)
-
-    this.basketX = Math.max(
-      55,
-      Math.min(
-        W - 55,
-        this.basketX
-      )
-    )
-
-    // ======================================
-    // SPAWN FALLING TREASURE
-    // ======================================
-
-    if (this.spawnTimer <= 0) {
-      this.spawnTimer =
-        (.8 + Math.random() * .45) / speed
-
-      const roll = Math.random()
-
-      const item = ITEMS[
-        roll < .48 ? 0 :
-        roll < .76 ? 1 :
-        roll < .87 ? 2 :
-        roll < .93 ? 3 : 4
-      ]
-
-      this.items.push({
-        ...item,
-
-        x:
-          35 +
-          Math.random() * (W - 70),
-
-        y: -35,
-
-        r:
-          item.type === 'bomb'
-            ? 23
-            : 21,
-
-        vy:
-          (145 + Math.random() * 100) *
-          speed,
-
-        rotation:
-          Math.random() * 6,
-
-        phase:
-          Math.random() * 6,
-
-        dead: false
-      })
-    }
-
-    // ======================================
-    // UPDATE FALLING OBJECTS
-    // ======================================
-
-    for (const item of this.items) {
-      item.phase += dt * 4
-      item.rotation += dt * 1.5
-
-      // Magnet attracts valuable treasure
-
-      if (
-        this.magnetTime > 0 &&
-        item.type !== 'bomb' &&
-        Math.hypot(
-          item.x - this.basketX,
-          item.y - this.basketY
-        ) < 270
-      ) {
-        const dx =
-          this.basketX - item.x
-
-        const dy =
-          this.basketY - item.y
-
-        const distance =
-          Math.hypot(dx, dy) || 1
-
-        item.x +=
-          dx / distance * 330 * dt
-
-        item.y +=
-          dy / distance * 330 * dt
-      }
-
-      else {
-        item.y += item.vy * dt
-
-        item.x +=
-          Math.sin(item.phase) * 22 * dt
-      }
-
-      // Collision detection
-
-      const closeX =
-        Math.abs(
-          item.x - this.basketX
-        ) < 48
-
-      const closeY =
-        Math.abs(
-          item.y - this.basketY
-        ) < 35
-
-      if (
-        closeX &&
-        closeY &&
-        !item.dead
-      ) {
-        item.dead = true
-
-        // ==================================
-        // BOMB COLLISION
-        // ==================================
-
-        if (item.type === 'bomb') {
-          if (this.shieldTime > 0) {
-            burst(
-              item.x,
-              item.y,
-              '#6cf5ff',
-              25
-            )
-
-            sfx(
-              900,
-              .15,
-              'triangle'
-            )
-
-            this.message =
-              'SHIELD SAVED YOU!'
-          }
-
-          else {
-            this.lives--
-
-            G.shake = .35
-            this.flash = .25
-
-            burst(
-              item.x,
-              item.y,
-              '#ff536b',
-              22
-            )
-
-            add(
-              -5,
-              item.x,
-              item.y
-            )
-
-            sfx(
-              120,
-              .3,
-              'sawtooth'
-            )
-
-            this.message =
-              this.lives > 0
-                ? 'OH NO! WATCH OUT!'
-                : 'OOPS! KEEP GOING!'
-          }
-
-          this.messageTime = 1.2
-        }
-
-        // ==================================
-        // MAGNET POWER-UP
-        // ==================================
-
-        else if (item.type === 'magnet') {
-          this.magnetTime = 7
-
-          this.caught++
-          G.hits++
-
-          givePower(7)
-
-          burst(
-            item.x,
-            item.y,
-            '#ff75bd',
-            25
-          )
-
-          confetti(
-            item.x,
-            item.y,
-            12
-          )
-
-          this.message =
-            'MAGNET POWER!'
-
-          this.messageTime = 1.3
-        }
-
-        // ==================================
-        // COLLECT VALUABLE TREASURE
-        // ==================================
-
-        else {
-          this.caught++
-          G.hits++
-
-          add(
-            item.points,
-            item.x,
-            item.y
-          )
-
-          burst(
-            item.x,
-            item.y,
-            item.color,
-            15
-          )
-
-          if (item.type === 'star') {
-            confetti(
-              item.x,
-              item.y,
-              24
-            )
-
-            sfx(
-              1100,
-              .25,
-              'triangle'
-            )
-
-            this.message =
-              'SUPER STAR!'
-
-            this.messageTime = 1.1
-          }
-
-          else {
-            sfx(
-              item.type === 'gem'
-                ? 800
-                : 600,
-              .12
-            )
-          }
-        }
-      }
-    }
-
-    // Remove collected or missed objects
-
-    this.items = this.items.filter(
-      item =>
-        !item.dead &&
-        item.y < H + 45
-    )
-
-    // Continue until the shared timer ends
-
-    if (
-      this.lives <= 0 &&
-      this.messageTime <= 0
-    ) {
-      this.message =
-        'KEEP TRYING, TREASURE HUNTER!'
-
-      this.messageTime = 2
-    }
   },
-
-  // ========================================
-  // CLICK TO ACTIVATE MAGIC SHIELD
-  // ========================================
 
   click(x, y) {
-    this.shieldTime = 2.5
+    if (finished) return
 
-    ring(
-      x,
-      y,
-      85,
-      '#8cf5ff'
+    const target = buttons.find(
+      b => inside(x, y, b)
     )
 
-    burst(
-      x,
-      y,
-      '#8cf5ff',
-      12
+    if (!target) {
+      G.clicks = Math.max(0, G.clicks - 1)
+      return
+    }
+
+    if (target.id === 'next') {
+      G.clicks = Math.max(0, G.clicks - 1)
+
+      if (!complete) return
+
+      if (petIndex >= settings.pets - 1) {
+        finished = true
+        finishGame()
+      } else {
+        petIndex++
+        startPet()
+        buttons = []
+        sfx(700, .15, 'triangle')
+      }
+
+      return
+    }
+
+    if (complete || effectTime > .75) {
+      G.clicks = Math.max(0, G.clicks - 1)
+      return
+    }
+
+    useTool(
+      target.id,
+      target.x + target.w / 2,
+      target.y + target.h / 2
     )
-
-    sfx(
-      750,
-      .15,
-      'triangle'
-    )
-
-    this.message =
-      'MAGIC SHIELD!'
-
-    this.messageTime = 1
   },
 
-  // ========================================
-  // DRAW BACKGROUND
-  // ========================================
-
-  bg(t) {
-    background(t)
+  bg() {
+    drawRoom()
   },
-
-  // ========================================
-  // RENDER GAME OBJECTS
-  // ========================================
 
   draw() {
     X.save()
 
-    // ======================================
-    // MAGNET RADIUS
-    // ======================================
+    buttons = []
 
-    if (this.magnetTime > 0) {
-      X.beginPath()
-
-      X.arc(
-        this.basketX,
-        this.basketY,
-        265,
-        0,
-        TAU
-      )
-
-      X.strokeStyle = '#ff75bd66'
-      X.lineWidth = 2
-
-      X.setLineDash([9, 8])
-      X.stroke()
-      X.setLineDash([])
-    }
-
-    // ======================================
-    // GLOWING MAGIC SHIELD
-    // ======================================
-
-    if (this.shieldTime > 0) {
-      const g = X.createRadialGradient(
-        this.basketX,
-        this.basketY,
-        15,
-        this.basketX,
-        this.basketY,
-        55
-      )
-
-      g.addColorStop(
-        0,
-        '#8cf5ff00'
-      )
-
-      g.addColorStop(
-        1,
-        '#8cf5ff33'
-      )
-
-      X.beginPath()
-
-      X.arc(
-        this.basketX,
-        this.basketY,
-        55,
-        Math.PI,
-        TAU
-      )
-
-      X.fillStyle = g
-      X.fill()
-
-      X.strokeStyle = '#8cf5ff'
-      X.lineWidth = 3
-
-      X.shadowColor = '#8cf5ff'
-      X.shadowBlur = 12
-
-      X.stroke()
-
-      X.shadowBlur = 0
-    }
-
-    // ======================================
-    // DRAW FALLING TREASURE
-    // ======================================
-
-    for (const item of this.items) {
-      itemArt(item)
-    }
-
-    // ======================================
-    // DRAW PLAYER TREASURE CHEST
-    // ======================================
-
-    chest(
-      this.basketX,
-      this.basketY,
-      this.time
-    )
-
-    // ======================================
-    // DRAW MODERN HUD
-    // ======================================
-
-    hud(this)
-
-    // ======================================
-    // PLAYER FEEDBACK MESSAGE
-    // ======================================
-
-    const msg =
-      this.messageTime > 0
-        ? this.message
-        : 'MOVE LEFT & RIGHT TO COLLECT TREASURE'
-
-    rect(
-      W / 2 - 235,
-      H - 29,
-      470,
-      25,
-      10,
-      '#17172de8',
-      '#c7a46b44'
-    )
-
-    text(
-      msg,
-      W / 2,
-      H - 16,
-      12,
-      this.messageTime > 0
-        ? '#ffe2a2'
-        : '#d8cce9'
-    )
+    drawHeader()
+    drawChecklist()
+    drawStation()
+    drawTools()
+    drawFeedback()
 
     X.restore()
   }
 }
+
+export default treasure

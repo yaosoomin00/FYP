@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { registerPlayer, loginPlayer } from "./player";
 
@@ -6,7 +7,6 @@ export default function PlayerSetup({ onPlayerReady }) {
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
 
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -19,10 +19,11 @@ export default function PlayerSetup({ onPlayerReady }) {
   // ==========================================
 
   const changeMode = (newMode) => {
+    if (loading || newMode === mode) return;
+
     setMode(newMode);
     setError("");
     setPassword("");
-    setConfirmPassword("");
     setShowPassword(false);
   };
 
@@ -37,18 +38,32 @@ export default function PlayerSetup({ onPlayerReady }) {
 
     setError("");
 
-    if (!username.trim() || !password) {
+    const cleanUsername = username.trim();
+
+    // Validate username and password
+
+    if (!cleanUsername || !password) {
       setError("Please enter your username and password.");
       return;
     }
 
-    if (isRegister && password.length < 8) {
-      setError("Password must contain at least 8 characters.");
+    if (
+      cleanUsername.length < 3 ||
+      cleanUsername.length > 16
+    ) {
+      setError("Use a username with 3–16 characters.");
       return;
     }
 
-    if (isRegister && password !== confirmPassword) {
-      setError("Passwords do not match.");
+    if (!/^[a-zA-Z0-9_]+$/.test(cleanUsername)) {
+      setError(
+        "Use only letters, numbers or underscores in your username."
+      );
+      return;
+    }
+
+    if (isRegister && password.length < 8) {
+      setError("Choose a password with at least 8 characters.");
       return;
     }
 
@@ -58,59 +73,104 @@ export default function PlayerSetup({ onPlayerReady }) {
       let player;
 
       if (isRegister) {
-        player = await registerPlayer(username, password);
+        player = await registerPlayer(
+          cleanUsername,
+          password
+        );
       } else {
-        player = await loginPlayer(username, password);
+        player = await loginPlayer(
+          cleanUsername,
+          password
+        );
       }
 
       onPlayerReady(player);
 
     } catch (err) {
-      console.error("MOTRIX authentication error:", err);
+      console.error(
+        "MOTRIX authentication error:",
+        err
+      );
 
       switch (err.code) {
+
         case "auth/email-already-in-use":
         case "auth/credential-already-in-use":
+
           setError(
-            "This username is already taken. Please log in or choose another username."
+            "This username is already taken. Choose another username or log in."
           );
+
           break;
 
         case "auth/invalid-credential":
         case "auth/invalid-login-credentials":
         case "auth/wrong-password":
         case "auth/user-not-found":
-          setError("Incorrect username or password.");
+
+          setError(
+            "Incorrect username or password. Please try again."
+          );
+
           break;
 
         case "auth/weak-password":
         case "auth/password-does-not-meet-requirements":
-          setError("Please choose a stronger password.");
+
+          setError(
+            "Please choose a stronger password."
+          );
+
           break;
 
         case "auth/too-many-requests":
-          setError("Too many attempts. Please try again later.");
+
+          setError(
+            "Too many attempts. Please try again later."
+          );
+
           break;
 
         case "auth/network-request-failed":
-          setError("Please check your internet connection.");
+
+          setError(
+            "Please check your internet connection."
+          );
+
           break;
 
         case "auth/operation-not-allowed":
-          setError("Email/Password authentication is not enabled.");
+
+          setError(
+            "Login is currently unavailable."
+          );
+
           break;
 
         case "permission-denied":
-          setError("Unable to access your player profile.");
+
+          setError(
+            "Unable to access your player profile."
+          );
+
           break;
 
         default:
-          setError(err.message || "Something went wrong.");
+
+          setError(
+            err.message ||
+            "Something went wrong. Please try again."
+          );
       }
+
     } finally {
       setLoading(false);
     }
   };
+
+  // ==========================================
+  // RENDER LOGIN INTERFACE
+  // ==========================================
 
   return (
     <div className="player-setup-overlay">
@@ -126,19 +186,32 @@ export default function PlayerSetup({ onPlayerReady }) {
             <span className="login-brand-dot">.</span>
           </div>
 
-          <div className="login-illustration">
+          <div
+            className="login-illustration"
+            aria-hidden="true"
+          >
 
-            <span className="login-star star-one">✦</span>
-            <span className="login-star star-two">✧</span>
-            <span className="login-star star-three">✦</span>
+            <span className="login-star star-one">
+              ✦
+            </span>
+
+            <span className="login-star star-two">
+              ✧
+            </span>
+
+            <span className="login-star star-three">
+              ✦
+            </span>
 
             <div className="login-game-icons">
+
               <span>🐠</span>
               <span>🚀</span>
-              <span>🎈</span>
-              <span>🐵</span>
-              <span>💎</span>
-              <span>🐉</span>
+              <span>🛒</span>
+              <span>👨‍🍳</span>
+              <span>🐾</span>
+              <span>🎳</span>
+
             </div>
 
           </div>
@@ -152,9 +225,13 @@ export default function PlayerSetup({ onPlayerReady }) {
           </p>
 
           <div className="login-features">
+
             <span>6 FUN GAMES</span>
+
             <span>3 DIFFICULTY LEVELS</span>
+
             <span>SAVE YOUR SCORES</span>
+
           </div>
 
         </div>
@@ -165,30 +242,39 @@ export default function PlayerSetup({ onPlayerReady }) {
 
           <div className="login-card">
 
-        
-
             <div className="login-kicker">
               YOUR ADVENTURE STARTS HERE
             </div>
 
             <h2>
-              {isRegister ? "Join MOTRIX!" : "Welcome Back!"}
+              {isRegister
+                ? "Join MOTRIX!"
+                : "Welcome Back!"}
             </h2>
 
             <p className="login-description">
+
               {isRegister
-                ? "Create your player account and start exploring."
-                : "Log in to continue your adventure."}
+                ? "Choose a username and password to get started."
+                : "Log in and continue your adventure."}
+
             </p>
 
             {/* LOGIN AND REGISTER TABS */}
 
-            <div className="auth-tabs">
+            <div
+              className="auth-tabs"
+              role="group"
+              aria-label="Account options"
+            >
 
               <button
                 type="button"
                 disabled={loading}
-                className={mode === "login" ? "active" : ""}
+                className={
+                  mode === "login" ? "active" : ""
+                }
+                aria-pressed={mode === "login"}
                 onClick={() => changeMode("login")}
               >
                 LOG IN
@@ -197,7 +283,10 @@ export default function PlayerSetup({ onPlayerReady }) {
               <button
                 type="button"
                 disabled={loading}
-                className={mode === "register" ? "active" : ""}
+                className={
+                  mode === "register" ? "active" : ""
+                }
+                aria-pressed={mode === "register"}
                 onClick={() => changeMode("register")}
               >
                 REGISTER
@@ -205,9 +294,14 @@ export default function PlayerSetup({ onPlayerReady }) {
 
             </div>
 
-            {/* FORM */}
+            {/* SIMPLE AUTHENTICATION FORM */}
 
-            <form onSubmit={handleSubmit}>
+            <form
+              onSubmit={handleSubmit}
+              aria-busy={loading}
+            >
+
+              {/* USERNAME */}
 
               <label htmlFor="player-username">
                 USERNAME
@@ -215,18 +309,41 @@ export default function PlayerSetup({ onPlayerReady }) {
 
               <input
                 id="player-username"
+                name="username"
                 type="text"
-                placeholder="Enter your username"
+                placeholder={
+                  isRegister
+                    ? "Choose a username"
+                    : "Enter your username"
+                }
                 value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                onChange={(e) =>
+                  setUsername(e.target.value)
+                }
                 minLength={3}
                 maxLength={16}
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
                 disabled={loading}
+                aria-describedby={
+                  isRegister
+                    ? "username-hint"
+                    : undefined
+                }
                 required
               />
+
+              {isRegister && (
+                <small
+                  id="username-hint"
+                  className="password-hint"
+                >
+                  3–16 letters, numbers or underscores.
+                </small>
+              )}
+
+              {/* PASSWORD */}
 
               <label htmlFor="player-password">
                 PASSWORD
@@ -236,18 +353,41 @@ export default function PlayerSetup({ onPlayerReady }) {
 
                 <input
                   id="player-password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Enter your password"
+                  name="password"
+                  type={
+                    showPassword
+                      ? "text"
+                      : "password"
+                  }
+                  placeholder={
+                    isRegister
+                      ? "Choose a password"
+                      : "Enter your password"
+                  }
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) =>
+                    setPassword(e.target.value)
+                  }
                   autoComplete={
                     isRegister
                       ? "new-password"
                       : "current-password"
                   }
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  minLength={
+                    isRegister ? 8 : undefined
+                  }
+                  aria-describedby={
+                    isRegister
+                      ? "password-hint"
+                      : undefined
+                  }
                   disabled={loading}
                   required
                 />
+
+                {/* SHOW / HIDE PASSWORD */}
 
                 <button
                   type="button"
@@ -258,43 +398,42 @@ export default function PlayerSetup({ onPlayerReady }) {
                       : "Show password"
                   }
                   aria-pressed={showPassword}
-                  onClick={() => setShowPassword(!showPassword)}
+                  disabled={loading}
+                  onClick={() =>
+                    setShowPassword(
+                      (previous) => !previous
+                    )
+                  }
                 >
                   {showPassword ? "HIDE" : "SHOW"}
                 </button>
 
               </div>
 
+              {/* PASSWORD GUIDANCE */}
+
               {isRegister && (
-                <>
-                  <small className="password-hint">
-                    Use at least 8 characters.
-                  </small>
-
-                  <label htmlFor="confirm-password">
-                    CONFIRM PASSWORD
-                  </label>
-
-                  <input
-                    id="confirm-password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Repeat your password"
-                    value={confirmPassword}
-                    onChange={(e) =>
-                      setConfirmPassword(e.target.value)
-                    }
-                    autoComplete="new-password"
-                    disabled={loading}
-                    required
-                  />
-                </>
+                <small
+                  id="password-hint"
+                  className="password-hint"
+                >
+                  Use at least 8 characters.
+                  Select SHOW to check your password.
+                </small>
               )}
 
+              {/* ERROR MESSAGE */}
+
               {error && (
-                <div className="login-error" role="alert">
+                <div
+                  className="login-error"
+                  role="alert"
+                >
                   {error}
                 </div>
               )}
+
+              {/* SUBMIT BUTTON */}
 
               <button
                 className="login-submit"
@@ -310,7 +449,10 @@ export default function PlayerSetup({ onPlayerReady }) {
 
             </form>
 
+            {/* SWITCH AUTHENTICATION MODE */}
+
             <p className="auth-switch">
+
               {isRegister
                 ? "Already have an account?"
                 : "New to MOTRIX?"}
@@ -319,12 +461,21 @@ export default function PlayerSetup({ onPlayerReady }) {
                 type="button"
                 disabled={loading}
                 onClick={() =>
-                  changeMode(isRegister ? "login" : "register")
+                  changeMode(
+                    isRegister
+                      ? "login"
+                      : "register"
+                  )
                 }
               >
-                {isRegister ? "Log in" : "Create account"}
+                {isRegister
+                  ? "Log in"
+                  : "Create account"}
               </button>
+
             </p>
+
+            {/* ACCOUNT INFORMATION */}
 
             <p className="login-note">
               No email needed. Use the same account

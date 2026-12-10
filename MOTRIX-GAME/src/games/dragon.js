@@ -1,86 +1,331 @@
 
 import {
   X, W, H, M, G,
-  add, burst, confetti, glow, sfx
+  add, burst, confetti, ring, sfx, finishGame
 } from '../engine/engine'
 
-// ==========================================
-// DRAGON QUEST - ENCHANTED SKY KINGDOM
-// ==========================================
+// ======================================================
+// MOTRIX - CANDY BOWLING
+// Sweet Strike Adventure
+// ======================================================
 
 const TAU = Math.PI * 2
 
-// ==========================================
-// DIFFICULTY SETTINGS
-// ==========================================
+const C = {
+  ink: '#59476F',
+  muted: '#9785A7',
+  pink: '#EFA4C3',
+  purple: '#B59BDF',
+  blue: '#A5D9EF',
+  mint: '#B8DFC8',
+  yellow: '#F8D994',
+  cream: '#FFF8ED',
+  white: '#FFFFFF',
+  green: '#6FA98B',
+  red: '#CB788D'
+}
 
-const DIFFICULTY = {
-  slow: {
-    speed: 0.75,
-    spawn: 1.25,
-    gemChance: 0.70,
-    bonusChance: 0.20,
-    wave: 10,
-    penalty: 5,
-    protection: 2
-  },
+const BALL_COLORS = [
+  ['#FFD2E7', '#E88DB7', '#B95D96'],
+  ['#D9C9FF', '#A98ADC', '#7655B1'],
+  ['#D1F2FF', '#86C7E6', '#5395C1'],
+  ['#DDF7D8', '#9DD5B2', '#609D86']
+]
 
-  medium: {
-    speed: 1.35,
-    spawn: 0.80,
-    gemChance: 0.52,
-    bonusChance: 0.13,
-    wave: 40,
-    penalty: 8,
-    protection: 1.5
-  },
+const PIN_COLORS = [
+  '#F2A0BC',
+  '#AC92DD',
+  '#8ACCE5',
+  '#F1C66F',
+  '#8BC9A5'
+]
 
-  fast: {
-    speed: 1.95,
-    spawn: 0.48,
-    gemChance: 0.35,
-    bonusChance: 0.10,
-    wave: 85,
-    penalty: 12,
-    protection: 1
+// ======================================================
+// GAME STATE
+// ======================================================
+
+let settings
+let roundNumber
+let attempt
+let pins
+let particles
+let phase
+let clock
+let aim
+let ball
+let ballColor
+let knockedThisRound
+let totalPins
+let strikes
+let spares
+let streak
+let message
+let messageColor
+let banner
+let bannerTime
+let phaseTime
+let buttons
+let finished
+
+// ======================================================
+// BACKGROUND MUSIC
+// ======================================================
+
+const MELODY = [
+  523.25, 659.25, 783.99, 659.25,
+  587.33, 698.46, 880.00, 698.46,
+  659.25, 783.99, 987.77, 783.99,
+  698.46, 880.00, 783.99, 659.25,
+
+  523.25, 587.33, 659.25, 783.99,
+  880.00, 783.99, 659.25, 587.33,
+  698.46, 659.25, 587.33, 523.25,
+  587.33, 659.25, 523.25, 0
+]
+
+let musicEnabled = true
+let musicTimer = 0
+let musicIndex = 0
+
+function updateMusic(dt) {
+  if (!musicEnabled || finished) return
+
+  musicTimer -= dt
+
+  if (musicTimer <= 0) {
+    musicTimer += .34
+
+    const note =
+      MELODY[musicIndex % MELODY.length]
+
+    musicIndex++
+
+    if (note > 0) {
+      sfx(note, .16, 'sine')
+    }
   }
 }
 
-const dragon = {
-  x: 480,
-  y: 300,
-  face: 1,
-  invincible: 0
+// ======================================================
+// ENHANCED BOWLING SOUND EFFECTS
+// ======================================================
+
+let rollingSoundTimer = 0
+let soundQueue = []
+let lastPinSound = -10
+let lastSettleSound = -10
+
+function queueSound(delay, frequency, duration, wave) {
+  soundQueue.push({
+    time: clock + delay,
+    frequency,
+    duration,
+    wave
+  })
 }
 
-let objects = []
-let fireballs = []
-let particles = []
+function updateSoundQueue() {
+  soundQueue = soundQueue.filter(sound => {
+    if (clock >= sound.time) {
+      sfx(
+        sound.frequency,
+        sound.duration,
+        sound.wave
+      )
 
-let time = 0
-let spawnTimer = 0
-let gems = 0
-let monsters = 0
-let lives = 3
-let message = ''
-let messageTime = 0
+      return false
+    }
 
-// ==========================================
+    return true
+  })
+}
+
+function playBowlingSound(type, strength = 1) {
+  switch (type) {
+    case 'release':
+      sfx(130, .15, 'sine')
+      sfx(85, .20, 'triangle')
+      break
+
+    case 'rolling':
+      sfx(
+        45 + Math.random() * 25,
+        .10,
+        'triangle'
+      )
+      break
+
+    case 'impact':
+      sfx(65, .22, 'triangle')
+      sfx(110, .10, 'square')
+
+      queueSound(
+        .035,
+        240 + strength * 90,
+        .09,
+        'triangle'
+      )
+
+      queueSound(
+        .075,
+        95,
+        .12,
+        'triangle'
+      )
+      break
+
+    case 'pin':
+      // Avoid excessive overlapping sounds.
+      if (clock - lastPinSound < .035) break
+
+      lastPinSound = clock
+
+      sfx(
+        180 + Math.random() * 220,
+        .08,
+        'triangle'
+      )
+
+      queueSound(
+        .035,
+        90 + Math.random() * 70,
+        .09,
+        'square'
+      )
+      break
+
+    case 'bounce':
+      sfx(
+        110 + Math.random() * 90,
+        .08,
+        'triangle'
+      )
+      break
+
+    case 'settle':
+      if (clock - lastSettleSound < .08) break
+
+      lastSettleSound = clock
+
+      sfx(75, .08, 'triangle')
+      break
+
+    case 'strike':
+      sfx(523.25, .18, 'sine')
+
+      queueSound(.12, 659.25, .18, 'triangle')
+      queueSound(.24, 783.99, .20, 'sine')
+      queueSound(.36, 1046.50, .45, 'triangle')
+      queueSound(.48, 1318.51, .30, 'sine')
+      break
+
+    case 'spare':
+      sfx(659.25, .18, 'sine')
+
+      queueSound(.13, 783.99, .20, 'triangle')
+      queueSound(.26, 1046.50, .35, 'sine')
+      break
+
+    case 'miss':
+      sfx(140, .22, 'sine')
+
+      queueSound(
+        .15, 95, .25, 'triangle'
+      )
+      break
+
+    case 'ready':
+      sfx(660, .10, 'sine')
+
+      queueSound(
+        .10, 880, .13, 'triangle'
+      )
+      break
+  }
+}
+
+function updateRollingSound(dt) {
+  if (phase !== 'rolling') {
+    rollingSoundTimer = 0
+    return
+  }
+
+  rollingSoundTimer -= dt
+
+  if (rollingSoundTimer <= 0) {
+    playBowlingSound('rolling')
+
+    rollingSoundTimer =
+      .09 + (1 - ball.energy) * .07
+  }
+}
+
+// ======================================================
+// DIFFICULTY SETTINGS
+// ======================================================
+
+function difficulty() {
+  if (G.diff === 'slow' || G.diff === 'easy') {
+    return {
+      name: 'Easy',
+      rounds: 3,
+      rows: 3,
+      ballRadius: 32,
+      physicalRadius: .145,
+      pinRadius: .065,
+      guidance: true,
+      speed: 1.05,
+      impact: 1.15,
+      spacing: .28,
+      fallThreshold: .25
+    }
+  }
+
+  if (G.diff === 'fast' || G.diff === 'hard') {
+    return {
+      name: 'Hard',
+      rounds: 7,
+      rows: 4,
+      ballRadius: 23,
+      physicalRadius: .095,
+      pinRadius: .060,
+      guidance: false,
+      speed: 1.15,
+      impact: .85,
+      spacing: .31,
+      fallThreshold: .38
+    }
+  }
+
+  return {
+    name: 'Normal',
+    rounds: 5,
+    rows: 4,
+    ballRadius: 27,
+    physicalRadius: .12,
+    pinRadius: .063,
+    guidance: false,
+    speed: 1.10,
+    impact: 1,
+    spacing: .29,
+    fallThreshold: .32
+  }
+}
+
+// ======================================================
 // DRAWING UTILITIES
-// ==========================================
+// ======================================================
 
-function random(n) {
-  const v =
-    Math.sin(n * 127.1 + 311.7) *
-    43758.5453
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v))
+}
 
-  return v - Math.floor(v)
+function lerp(a, b, t) {
+  return a + (b - a) * t
 }
 
 function gradient(x, y, x2, y2, colors) {
-  const g = X.createLinearGradient(
-    x, y, x2, y2
-  )
+  const g = X.createLinearGradient(x, y, x2, y2)
 
   colors.forEach((color, i) => {
     g.addColorStop(
@@ -92,34 +337,45 @@ function gradient(x, y, x2, y2, colors) {
   return g
 }
 
-function circle(x, y, r, color) {
+function round(x, y, w, h, r, fill, stroke) {
   X.beginPath()
-  X.arc(x, y, Math.max(0, r), 0, TAU)
-  X.fillStyle = color
-  X.fill()
-}
 
-function ellipse(x, y, rx, ry, color) {
-  X.beginPath()
-  X.ellipse(x, y, rx, ry, 0, 0, TAU)
-  X.fillStyle = color
-  X.fill()
-}
+  X.roundRect(
+    x, y,
+    Math.max(0, w),
+    Math.max(0, h),
+    r
+  )
 
-function rounded(x, y, w, h, r, color, border) {
-  X.beginPath()
-  X.roundRect(x, y, w, h, r)
-  X.fillStyle = color
+  X.fillStyle = fill
   X.fill()
 
-  if (border) {
-    X.strokeStyle = border
-    X.lineWidth = 1.3
+  if (stroke) {
+    X.strokeStyle = stroke
+    X.lineWidth = 1.2
     X.stroke()
   }
 }
 
-function polygon(points, color, border) {
+function oval(x, y, rx, ry, color) {
+  X.beginPath()
+
+  X.ellipse(
+    x, y,
+    Math.max(0, rx),
+    Math.max(0, ry),
+    0, 0, TAU
+  )
+
+  X.fillStyle = color
+  X.fill()
+}
+
+function circle(x, y, r, color) {
+  oval(x, y, r, r, color)
+}
+
+function poly(points, color) {
   X.beginPath()
 
   points.forEach(([x, y], i) => {
@@ -130,35 +386,120 @@ function polygon(points, color, border) {
   X.closePath()
   X.fillStyle = color
   X.fill()
+}
 
-  if (border) {
-    X.strokeStyle = border
-    X.lineWidth = 1.5
-    X.stroke()
-  }
+function line(x1, y1, x2, y2, color, width = 2) {
+  X.beginPath()
+  X.moveTo(x1, y1)
+  X.lineTo(x2, y2)
+
+  X.strokeStyle = color
+  X.lineWidth = width
+  X.lineCap = 'round'
+
+  X.stroke()
 }
 
 function text(
   value, x, y,
   size = 16,
-  color = '#ffffff',
-  weight = 700
+  color = C.ink,
+  weight = 700,
+  align = 'center'
 ) {
   X.save()
 
   X.font =
     `${weight} ${size}px "Trebuchet MS", sans-serif`
 
-  X.textAlign = 'center'
+  X.textAlign = align
   X.textBaseline = 'middle'
   X.fillStyle = color
-  X.fillText(value, x, y)
+
+  X.fillText(String(value), x, y)
 
   X.restore()
 }
 
+function panel(x, y, w, h, r = 16) {
+  X.save()
+
+  X.shadowColor = '#79639420'
+  X.shadowBlur = 14
+  X.shadowOffsetY = 4
+
+  round(x, y, w, h, r, C.white)
+
+  X.restore()
+
+  round(
+    x, y, w, h, r,
+    C.white,
+    '#E9DFF0'
+  )
+}
+
+function inside(x, y, b) {
+  return (
+    x >= b.x &&
+    x <= b.x + b.w &&
+    y >= b.y &&
+    y <= b.y + b.h
+  )
+}
+
+function button(id, label, x, y, w, h, color) {
+  const b = { id, x, y, w, h }
+  const hover = inside(M.sx, M.sy, b)
+
+  round(
+    x, y + 4,
+    w, h, 12,
+    '#D9CBE6'
+  )
+
+  round(
+    x, y,
+    w, h, 12,
+    hover ? '#F0E5FF' : color
+  )
+
+  text(
+    label,
+    x + w / 2,
+    y + h / 2,
+    13
+  )
+
+  buttons.push(b)
+}
+
+// ======================================================
+// DECORATIVE STARS
+// ======================================================
+
+function star(x, y, r, color, rotation = 0) {
+  const points = []
+
+  for (let i = 0; i < 10; i++) {
+    const a =
+      -Math.PI / 2 +
+      i * Math.PI / 5 +
+      rotation
+
+    const d = i % 2 ? r * .43 : r
+
+    points.push([
+      x + Math.cos(a) * d,
+      y + Math.sin(a) * d
+    ])
+  }
+
+  poly(points, color)
+}
+
 function sparkle(x, y, r, color) {
-  polygon([
+  poly([
     [x, y - r],
     [x + r * .2, y - r * .2],
     [x + r, y],
@@ -170,1658 +511,1963 @@ function sparkle(x, y, r, color) {
   ], color)
 }
 
-function starShape(x, y, r, color) {
-  const points = []
+// ======================================================
+// CANDY ENVIRONMENT
+// ======================================================
 
-  for (let i = 0; i < 10; i++) {
-    const a =
-      -Math.PI / 2 + i * Math.PI / 5
-
-    const d =
-      i % 2 ? r * .45 : r
-
-    points.push([
-      x + Math.cos(a) * d,
-      y + Math.sin(a) * d
-    ])
-  }
-
-  polygon(points, color, '#fff3c1')
-}
-
-function panel(x, y, w, h) {
-  rounded(
-    x, y, w, h, 13,
-    'rgba(30,30,65,.84)',
-    'rgba(255,255,255,.22)'
-  )
-}
-
-// ==========================================
-// SOFT CLOUDS
-// ==========================================
-
-function cloud(x, y, scale, alpha = .4) {
+function cloud(x, y, s) {
   X.save()
 
   X.translate(x, y)
-  X.scale(scale, scale)
-  X.globalAlpha *= alpha
+  X.scale(s, s)
 
-  const color = gradient(
-    0, -40, 0, 30,
-    ['#ffffff', '#c7c4ec']
-  )
-
-  ellipse(-60, 10, 65, 22, color)
-  ellipse(-25, -8, 50, 35, color)
-  ellipse(20, -20, 55, 43, color)
-  ellipse(65, 0, 45, 29, color)
-  ellipse(10, 18, 100, 22, color)
+  oval(0, 10, 65, 19, '#FFFFFFAA')
+  circle(-28, 0, 24, '#FFFFFFDD')
+  circle(4, -12, 31, '#FFFFFFEE')
+  circle(35, 0, 24, '#FFFFFFDD')
 
   X.restore()
 }
 
-// ==========================================
-// FANTASY MOUNTAINS
-// ==========================================
-
-function mountains(base, height, color, seed) {
-  const points = [[0, H]]
-
-  for (let x = 0; x <= W + 40; x += 40) {
-    points.push([
-      x,
-      base -
-      random(x + seed) * height -
-      Math.sin(x * .009 + seed) * 35
-    ])
-  }
-
-  points.push([W, H])
-
-  polygon(points, color)
-}
-
-// ==========================================
-// ROYAL CASTLE
-// ==========================================
-
-function tower(x, y, w, h) {
-  const stone = gradient(
-    x, y, x + w, y,
-    ['#d7c9e6', '#f7e6df', '#b4a1d1']
-  )
-
-  rounded(
-    x, y - h,
-    w, h, 2,
-    stone
-  )
-
-  polygon([
-    [x - 6, y - h],
-    [x + w / 2, y - h - 34],
-    [x + w + 6, y - h]
-  ], gradient(
-    x, y - h - 34,
-    x + w, y - h,
-    ['#8c7bb9', '#554f91']
-  ))
-
-  rounded(
-    x + w / 2 - 5,
-    y - h + 15,
-    10, 19, 5,
-    '#65598d'
-  )
-
-  rounded(
-    x + w / 2 - 3,
-    y - h + 18,
-    6, 13, 3,
-    '#fce0a1'
-  )
-
-  circle(
-    x + w / 2,
-    y - h - 34,
-    3,
-    '#f7d58a'
-  )
-}
-
-function castle(x, y, scale) {
+function lollipop(x, y, r, color, rotation) {
   X.save()
 
   X.translate(x, y)
-  X.scale(scale, scale)
 
-  rounded(
-    -48, -65,
-    96, 65, 3,
-    gradient(
-      -48, -65, 48, 0,
-      ['#eee1eb', '#c4b2d9']
-    )
+  round(
+    -5, 0,
+    10, 120, 4,
+    '#FFF8E9'
   )
 
-  tower(-67, 0, 31, 105)
-  tower(36, 0, 31, 105)
-  tower(-18, -40, 36, 105)
-
-  rounded(
-    -13, -38,
-    26, 38, 13,
-    '#75618f'
-  )
-
-  for (let i = -30; i <= 30; i += 30) {
-    rounded(
-      i - 5, -59,
-      10, 16, 5,
-      '#f7dca2'
-    )
-  }
-
-  X.restore()
-}
-
-// ==========================================
-// FLOATING ISLANDS
-// ==========================================
-
-function island(x, y, scale, t, hasCastle) {
-  X.save()
-
-  X.translate(
-    x,
-    y + Math.sin(t * .35 + x) * 5
-  )
-
-  X.scale(scale, scale)
-
-  polygon([
-    [-120, 0],
-    [-83, 47],
-    [-40, 82],
-    [-5, 142],
-    [40, 95],
-    [85, 44],
-    [120, 0]
-  ], gradient(
-    -100, 0, 70, 140,
-    ['#a29acb', '#777cae', '#535d8c']
-  ))
-
-  polygon([
-    [-120, 0],
-    [-40, 82],
-    [-5, 142],
-    [-38, 0]
-  ], '#b5a9d244')
-
-  polygon([
-    [35, 0],
-    [-5, 142],
-    [85, 44],
-    [120, 0]
-  ], '#464f8055')
-
-  // Waterfall
+  circle(0, 0, r + 3, C.white)
+  circle(0, 0, r, color)
 
   X.save()
+  X.rotate(rotation)
 
-  X.globalAlpha *= .6
-  X.strokeStyle = '#b8edff'
-  X.lineWidth = 9
+  X.strokeStyle = '#FFFFFFAA'
+  X.lineWidth = r * .20
   X.lineCap = 'round'
 
   X.beginPath()
-  X.moveTo(65, 0)
 
-  X.bezierCurveTo(
-    70, 38,
-    45, 90,
-    58, 148
-  )
+  for (let i = 0; i <= 100; i++) {
+    const a = i * .14
+    const d = i / 100 * r * .88
+
+    const px = Math.cos(a) * d
+    const py = Math.sin(a) * d
+
+    if (i === 0) X.moveTo(px, py)
+    else X.lineTo(px, py)
+  }
 
   X.stroke()
-
-  X.strokeStyle = '#e3faff'
-  X.lineWidth = 3
-  X.stroke()
-
   X.restore()
 
-  // Island surface
-
-  ellipse(
-    0, 0,
-    120, 25,
-    gradient(
-      0, -25, 0, 25,
-      ['#b4dcb8', '#75b6a5', '#518d91']
-    )
+  oval(
+    -r * .30,
+    -r * .45,
+    r * .22,
+    r * .09,
+    '#FFFFFFAA'
   )
-
-  ellipse(
-    0, -7,
-    106, 16,
-    '#b9ddbd'
-  )
-
-  // Trees
-
-  for (let i = 0; i < 5; i++) {
-    const tx = -95 + i * 45
-
-    rounded(
-      tx - 2, -27,
-      4, 25, 2,
-      '#917c8a'
-    )
-
-    ellipse(
-      tx, -31,
-      12, 18,
-      '#78b5a0'
-    )
-
-    ellipse(
-      tx - 3, -37,
-      8, 12,
-      '#a7d6b4'
-    )
-  }
-
-  if (hasCastle) {
-    castle(0, -12, .78)
-  }
 
   X.restore()
 }
 
-// ==========================================
-// ENCHANTED SKY BACKGROUND
-// ==========================================
-
-function background(t) {
+function wrappedCandy(x, y, s, color, angle) {
   X.save()
 
-  X.fillStyle = gradient(
-    0, 0, 0, H,
-    [
-      '#263656',
-      '#596b9e',
-      '#a89bc9',
-      '#e6b6bc',
-      '#f5d3b1'
-    ]
-  )
+  X.translate(x, y)
+  X.rotate(angle)
+  X.scale(s, s)
 
-  X.fillRect(0, 0, W, H)
+  poly([
+    [-16, -7],
+    [-35, -17],
+    [-35, 17],
+    [-16, 7]
+  ], color)
 
-  // Warm sunset lighting
+  poly([
+    [16, -7],
+    [35, -17],
+    [35, 17],
+    [16, 7]
+  ], color)
 
-  const sunlight = X.createRadialGradient(
-    W * .78, H * .47, 10,
-    W * .78, H * .47, 260
-  )
-
-  sunlight.addColorStop(0, '#fff0c477')
-  sunlight.addColorStop(.5, '#ffd7b533')
-  sunlight.addColorStop(1, '#ffd7b500')
-
-  X.fillStyle = sunlight
-  X.fillRect(0, 0, W, H)
-
-  // Distant moon
-
-  circle(
-    W * .79,
-    H * .27,
-    43,
-    '#fff0d3bb'
-  )
-
-  circle(
-    W * .79,
-    H * .27,
-    37,
-    '#fff4dc'
-  )
-
-  // Mountain layers
-
-  mountains(
-    H - 100, 140,
-    '#8589b555', 20
-  )
-
-  mountains(
-    H - 50, 110,
-    '#777fa755', 60
-  )
-
-  mountains(
-    H + 15, 90,
-    '#696e9855', 90
-  )
-
-  // Moving clouds
-
-  for (let i = 0; i < 7; i++) {
-    const x =
-      ((i * 190 - t * 4) % (W + 260)
-      + W + 260) % (W + 260) - 130
-
-    cloud(
-      x,
-      190 + i % 3 * 100,
-      .55 + i % 3 * .15,
-      .15
-    )
-  }
-
-  // Distant floating kingdoms
-
-  X.save()
-  X.globalAlpha = .46
-
-  island(120, 445, .72, t, true)
-  island(480, 485, .48, t, false)
-  island(W - 105, 420, .85, t, true)
-
-  X.restore()
-
-  cloud(70, H - 12, 1.3, .35)
-  cloud(W - 80, H + 5, 1.4, .35)
-
-  // Subtle ambient particles
-
-  for (let i = 0; i < 24; i++) {
-    const x =
-      (random(i + 100) * W + t * 3) % W
-
-    const y =
-      random(i + 300) * H
-
-    circle(
-      x, y,
-      1 + random(i) * .8,
-      `rgba(255,245,230,${.12 + .1 * Math.sin(t + i)})`
-    )
-  }
+  oval(0, 0, 23, 17, color)
+  oval(-5, -7, 12, 5, '#FFFFFF66')
 
   X.restore()
 }
 
-// ==========================================
-// DRAGON WINGS
-// ==========================================
-
-function drawWing(t, far = false) {
-  X.save()
-
-  X.translate(-12, -8)
-  X.rotate(Math.sin(t * 8) * .22)
-
-  if (far) {
-    X.globalAlpha *= .65
-    X.scale(.83, .83)
-  }
-
-  const wing = gradient(
-    -70, -65, 10, 0,
-    ['#e6c7ff', '#b18be9', '#805bb8']
-  )
-
+function candyMountain(x, y, w, h, color) {
   X.beginPath()
-  X.moveTo(8, 8)
+
+  X.moveTo(x - w / 2, y)
 
   X.bezierCurveTo(
-    -15, -30,
-    -45, -66,
-    -74, -62
+    x - w * .25, y - h * .25,
+    x - w * .20, y - h,
+    x, y - h
   )
 
-  X.quadraticCurveTo(
-    -65, -36,
-    -47, -19
-  )
-
-  X.quadraticCurveTo(
-    -40, -30,
-    -26, -8
-  )
-
-  X.quadraticCurveTo(
-    -12, -17,
-    8, 8
+  X.bezierCurveTo(
+    x + w * .20, y - h,
+    x + w * .25, y - h * .25,
+    x + w / 2, y
   )
 
   X.closePath()
-  X.fillStyle = wing
+  X.fillStyle = color
   X.fill()
-
-  X.strokeStyle = '#7651a8'
-  X.lineWidth = 2
-  X.stroke()
-
-  // Wing membranes
-
-  X.strokeStyle = '#805bb8aa'
-  X.lineWidth = 2
-
-  for (const [wx, wy] of [
-    [-74, -62],
-    [-47, -19],
-    [-26, -8]
-  ]) {
-    X.beginPath()
-    X.moveTo(8, 8)
-    X.quadraticCurveTo(-18, -15, wx, wy)
-    X.stroke()
-  }
-
-  X.restore()
 }
 
-// ==========================================
-// PLAYER DRAGON
-// ==========================================
-
-function drawDragon(x, y, face, t) {
-  X.save()
-
-  X.translate(x, y)
-  X.scale(face, 1)
-
-  if (dragon.invincible > 0) {
-    X.globalAlpha =
-      .65 + Math.sin(t * 22) * .25
-  }
-
-  glow(
-    0, 0,
-    58,
-    '200,170,255',
-    .25
+function drawBackground(t) {
+  X.fillStyle = gradient(
+    0, 0, 0, H,
+    ['#D9D4F5', '#F8DCEB', '#FFF0D7']
   )
 
-  drawWing(t + .3, true)
+  X.fillRect(0, 0, W, H)
 
-  // Curved tail
+  circle(795, 112, 54, '#FFF4BD88')
+  circle(795, 112, 42, '#FFF8D7')
+
+  cloud(
+    120 + Math.sin(t * .25) * 18,
+    115, .85
+  )
+
+  cloud(
+    430 + Math.sin(t * .18) * 20,
+    90, .65
+  )
+
+  cloud(850, 165, .75)
+
+  candyMountain(
+    80, 330, 300, 180,
+    '#D4BDEB'
+  )
+
+  candyMountain(
+    300, 330, 350, 140,
+    '#EBC1D9'
+  )
+
+  candyMountain(
+    720, 330, 340, 170,
+    '#C6DDF2'
+  )
+
+  candyMountain(
+    930, 330, 290, 210,
+    '#D9C4ED'
+  )
+
+  X.fillStyle = gradient(
+    0, 280, 0, H,
+    ['#F9E6EE', '#E5D7F1']
+  )
+
+  X.fillRect(0, 280, W, H - 280)
+
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < 12; col++) {
+      round(
+        col * 80 + 2,
+        300 + row * 65,
+        76, 61, 10,
+        (row + col) % 2
+          ? '#FFFFFF20'
+          : '#DCC8EB25'
+      )
+    }
+  }
+
+  lollipop(
+    55, 340, 31,
+    '#EFA2C4', t * .12
+  )
+
+  lollipop(
+    120, 290, 24,
+    '#BCA0E4', -t * .1
+  )
+
+  lollipop(
+    905, 345, 31,
+    '#9DD5E9', -t * .12
+  )
+
+  lollipop(
+    840, 285, 23,
+    '#F3C779', t * .1
+  )
+
+  wrappedCandy(
+    83, 490, .9,
+    '#ECA9C6', -.25
+  )
+
+  wrappedCandy(
+    875, 480, .9,
+    '#B69DE0', .35
+  )
+
+  for (let i = 0; i < 20; i++) {
+    const px = (i * 137 + 31) % W
+    const py = 100 + (i * 73) % 420
+
+    sparkle(
+      px,
+      py + Math.sin(t + i) * 5,
+      2 + Math.sin(t * 2 + i) * 1.2,
+      '#FFFFFF88'
+    )
+  }
+}
+
+// ======================================================
+// PERSPECTIVE LANE
+// ======================================================
+
+const LANE_TOP = 185
+const LANE_BOTTOM = 542
+
+function laneHalf(y) {
+  const p = clamp(
+    (y - LANE_TOP) /
+    (LANE_BOTTOM - LANE_TOP),
+    0, 1
+  )
+
+  return lerp(115, 285, p)
+}
+
+function laneX(u, y) {
+  return W / 2 + u * laneHalf(y)
+}
+
+function project(u, z) {
+  const y = lerp(510, 180, z)
+
+  return {
+    x: laneX(u, y),
+    y
+  }
+}
+
+function drawLane() {
+  const cx = W / 2
+
+  poly([
+    [cx - 145, 178],
+    [cx + 145, 178],
+    [cx + 320, 557],
+    [cx - 320, 557]
+  ], '#8B6DAF30')
+
+  poly([
+    [cx - 145, 178],
+    [cx + 145, 178],
+    [cx + 307, 550],
+    [cx - 307, 550]
+  ], '#B69CD8')
+
+  poly([
+    [cx - 137, 185],
+    [cx + 137, 185],
+    [cx + 300, 542],
+    [cx - 300, 542]
+  ], '#9276BB')
+
+  poly([
+    [cx - 115, 185],
+    [cx + 115, 185],
+    [cx + 285, 542],
+    [cx - 285, 542]
+  ], gradient(
+    cx, 185, cx, 542,
+    ['#EFCBA4', '#FFF0D0', '#F6D8B3']
+  ))
+
+  for (let i = 0; i <= 16; i++) {
+    const u = -1 + i / 8
+
+    line(
+      laneX(u, LANE_TOP),
+      LANE_TOP,
+      laneX(u, LANE_BOTTOM),
+      LANE_BOTTOM,
+      '#CB9D762B',
+      1.2
+    )
+  }
+
+  poly([
+    [laneX(-.65, 185), 185],
+    [laneX(-.42, 185), 185],
+    [laneX(-.42, 542), 542],
+    [laneX(-.65, 542), 542]
+  ], '#FFFFFF18')
+
+  for (let i = 0; i < 7; i++) {
+    const u = (i - 3) * .19
+    const px = laneX(u, 405)
+
+    poly([
+      [px, 397],
+      [px - 5, 409],
+      [px + 5, 409]
+    ], '#C79E8266')
+  }
+
+  line(
+    laneX(-1, 480), 480,
+    laneX(1, 480), 480,
+    '#BA9479AA', 3
+  )
+
+  round(
+    cx - 132, 160,
+    264, 40, 12,
+    '#A88BCF'
+  )
+
+  round(
+    cx - 121, 167,
+    242, 26, 9,
+    '#FFF2DF'
+  )
+
+  text(
+    'SWEET STRIKE',
+    cx, 180, 14,
+    '#9471B7'
+  )
+
+  for (let i = 0; i < 9; i++) {
+    const px = cx - 112 + i * 28
+
+    const glowColor =
+      phase === 'roundEnd' && bannerTime > 0
+        ? '#FFE9A3'
+        : PIN_COLORS[i % 5]
+
+    circle(px, 155, 5, glowColor)
+    circle(px - 1, 153, 1.8, C.white)
+  }
+}
+
+// ======================================================
+// BOWLING PIN DRAWING
+// ======================================================
+
+function drawPin(pin) {
+  const pos = project(pin.u, pin.z)
+
+  const scale =
+    lerp(1.35, .72, clamp(pin.z, 0, 1))
+
+  const fallen =
+    pin.state === 'fallen' ||
+    pin.state === 'falling'
+
+  oval(
+    pos.x,
+    pos.y + 3,
+    fallen ? 22 : 11,
+    fallen ? 6 : 4,
+    '#8B6B7133'
+  )
+
+  X.save()
+  X.translate(pos.x, pos.y)
+
+  if (fallen) {
+    X.rotate(pin.angle)
+
+    const flatten =
+      1 - Math.min(1, pin.fallTime / .55) * .20
+
+    X.scale(scale, scale * flatten)
+  } else {
+    X.rotate(pin.wobble || 0)
+    X.scale(scale, scale)
+  }
+
+  const body = gradient(
+    -15, 0, 15, 0,
+    ['#DDD4E5', '#FFFFFF', '#F9EAF1']
+  )
 
   X.beginPath()
-  X.moveTo(-20, 10)
+  X.moveTo(-10, 0)
 
   X.bezierCurveTo(
-    -45, 25,
-    -66, 28,
-    -79, 8 + Math.sin(t * 6) * 5
+    -20, -12,
+    -13, -27,
+    -7, -36
   )
 
-  X.strokeStyle = gradient(
-    -80, 0, -20, 20,
-    ['#aa85d9', '#7955b5']
+  X.bezierCurveTo(
+    -3, -43,
+    -7, -48,
+    -8, -54
   )
 
-  X.lineWidth = 13
-  X.lineCap = 'round'
+  X.bezierCurveTo(
+    -13, -73,
+    13, -73,
+    8, -54
+  )
+
+  X.bezierCurveTo(
+    7, -48,
+    3, -43,
+    7, -36
+  )
+
+  X.bezierCurveTo(
+    13, -27,
+    20, -12,
+    10, 0
+  )
+
+  X.closePath()
+
+  X.fillStyle = body
+  X.fill()
+
+  X.strokeStyle = '#D6C5DD'
+  X.lineWidth = .9
   X.stroke()
 
-  polygon([
-    [-91, -4],
-    [-72, 7],
-    [-88, 19]
-  ], '#f7d58c')
-
-  // Body
-
-  ellipse(
-    -8, 8,
-    32, 25,
-    gradient(
-      -30, -20, 25, 30,
-      ['#d2b0f6', '#a17ad8', '#7754b1']
-    )
+  round(
+    -7, -48,
+    14, 5, 2,
+    pin.color
   )
 
-  // Golden belly
-
-  ellipse(
-    1, 17,
-    19, 17,
-    gradient(
-      0, 0, 0, 35,
-      ['#fff0bc', '#e8b775']
-    )
+  round(
+    -7, -40,
+    14, 4, 2,
+    pin.color
   )
 
-  X.strokeStyle = '#d2a46b88'
-  X.lineWidth = 1.5
+  oval(-5, -60, 3, 5, '#FFFFFF')
+  oval(-7, -18, 3, 8, '#FFFFFFBB')
 
-  for (let i = 0; i < 3; i++) {
-    X.beginPath()
-
-    X.moveTo(
-      -12,
-      10 + i * 7
-    )
-
-    X.quadraticCurveTo(
-      0, 16 + i * 7,
-      13, 10 + i * 7
-    )
-
-    X.stroke()
-  }
-
-  // Feet
-
-  ellipse(-20, 30, 10, 7, '#7755ad')
-  ellipse(9, 30, 10, 7, '#8c66c4')
-
-  drawWing(t)
-
-  // Back spikes
-
-  for (let i = 0; i < 4; i++) {
-    const sx = -27 + i * 12
-
-    polygon([
-      [sx - 6, -13],
-      [sx, -27 - i * 2],
-      [sx + 6, -13]
-    ], '#f4ce80')
-  }
-
-  // Head
-
-  ellipse(
-    22, -10,
-    26, 25,
-    gradient(
-      10, -35, 40, 15,
-      ['#d9bdf8', '#a77cdb', '#8a63c5']
-    )
-  )
-
-  // Horns
-
-  polygon([
-    [5, -27],
-    [4, -46],
-    [18, -32]
-  ], '#f8dda0')
-
-  polygon([
-    [23, -32],
-    [29, -48],
-    [35, -27]
-  ], '#f8dda0')
-
-  // Muzzle
-
-  ellipse(
-    40, 1,
-    20, 15,
-    gradient(
-      25, -10, 50, 15,
-      ['#fff0c1', '#eac080']
-    )
-  )
-
-  // Eye
-
-  ellipse(29, -17, 10, 12, '#ffffff')
-  ellipse(33, -16, 5, 7, '#352a50')
-  circle(35, -20, 2.4, '#ffffff')
-
-  // Nose and cheek
-
-  circle(51, -2, 2.6, '#a17b64')
-  ellipse(23, 1, 6, 3, '#eea3bb99')
-
-  // Smile
-
-  X.beginPath()
-  X.moveTo(35, 8)
-  X.quadraticCurveTo(44, 14, 50, 7)
-  X.strokeStyle = '#a47765'
-  X.lineWidth = 1.8
-  X.stroke()
+  star(0, -17, 6, pin.color)
 
   X.restore()
 }
 
-// ==========================================
-// GREEN COLLECTIBLE GEM
-// ==========================================
+// ======================================================
+// BOWLING BALL DRAWING
+// ======================================================
 
-function drawGem(x, y, t) {
+function drawBall(x, y, radius, rotation) {
   X.save()
 
   X.translate(x, y)
-  X.rotate(Math.sin(t * 2) * .12)
 
-  glow(
-    0, 0,
-    43,
-    '70,255,190',
-    .35
+  oval(
+    0, radius * .85,
+    radius * .85,
+    radius * .25,
+    '#6C547C30'
   )
 
-  polygon([
-    [-22, -7],
-    [-12, -20],
-    [12, -20],
-    [22, -7],
-    [0, 24]
-  ], gradient(
-    -20, -20, 20, 24,
-    ['#d5fff0', '#53e3bc', '#178a91']
-  ), '#c0ffec')
+  const colors = BALL_COLORS[ballColor]
 
-  polygon([
-    [-22, -7],
-    [0, -7],
-    [0, 24]
-  ], '#25b89e')
+  const g = X.createRadialGradient(
+    -radius * .35,
+    -radius * .45,
+    radius * .08,
+    0, 0, radius
+  )
 
-  polygon([
-    [0, -7],
-    [22, -7],
-    [0, 24]
-  ], '#178a91')
+  g.addColorStop(0, colors[0])
+  g.addColorStop(.55, colors[1])
+  g.addColorStop(1, colors[2])
 
-  polygon([
-    [-12, -20],
-    [0, -7],
-    [12, -20]
-  ], '#d5fff0')
+  circle(0, 0, radius, g)
+
+  X.save()
+
+  X.beginPath()
+  X.arc(0, 0, radius - 1, 0, TAU)
+  X.clip()
+
+  X.rotate(rotation)
+
+  X.beginPath()
+  X.moveTo(-radius, radius * .4)
+
+  X.bezierCurveTo(
+    -radius * .2, -radius * .8,
+    radius * .4, radius * .9,
+    radius, -radius * .2
+  )
+
+  X.strokeStyle = '#FFFFFF35'
+  X.lineWidth = radius * .3
+  X.stroke()
+
+  circle(
+    -radius * .22,
+    -radius * .25,
+    radius * .11,
+    colors[2]
+  )
+
+  circle(
+    radius * .20,
+    -radius * .25,
+    radius * .11,
+    colors[2]
+  )
+
+  circle(
+    0,
+    radius * .12,
+    radius * .13,
+    colors[2]
+  )
+
+  X.restore()
+
+  oval(
+    -radius * .30,
+    -radius * .55,
+    radius * .30,
+    radius * .12,
+    '#FFFFFFBB'
+  )
 
   sparkle(
-    -11, -15,
-    5,
-    '#ffffff'
+    radius * .55,
+    -radius * .50,
+    radius * .14,
+    '#FFFFFF'
   )
 
   X.restore()
 }
 
-// ==========================================
-// GOLDEN BONUS STAR
-// ==========================================
+// ======================================================
+// CREATE BOWLING PINS
+// ======================================================
 
-function drawBonus(x, y, t) {
-  X.save()
+function createPins() {
+  pins = []
 
-  X.translate(x, y)
-  X.rotate(Math.sin(t * 2) * .2)
+  const rows = settings.rows
 
-  glow(
-    0, 0,
-    45,
-    '255,215,100',
-    .4
-  )
+  const shift =
+    settings.name === 'Hard'
+      ? Math.sin(roundNumber * 1.8) * .10
+      : 0
 
-  starShape(
-    0, 0, 23,
-    gradient(
-      -20, -20, 20, 20,
-      ['#fff4c6', '#ffd36a', '#e5a33c']
-    )
-  )
+  let index = 0
 
-  sparkle(-6, -8, 5, '#ffffff')
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col <= row; col++) {
+      const u =
+        (col - row / 2) *
+        settings.spacing +
+        shift
 
-  X.restore()
+      const z = .69 + row * .085
+
+      pins.push({
+        id: index,
+
+        u,
+        z,
+
+        vx: 0,
+        vz: 0,
+
+        angle: 0,
+        targetAngle: 0,
+
+        wobble: 0,
+        wobbleTime: 0,
+
+        fallTime: 0,
+        force: 0,
+
+        bounced: false,
+
+        state: 'standing',
+
+        color:
+          PIN_COLORS[
+            index % PIN_COLORS.length
+          ],
+
+        contacts: new Set()
+      })
+
+      index++
+    }
+  }
 }
 
-// ==========================================
-// SHADOW MONSTERS
-// ==========================================
+// ======================================================
+// ROUND INITIALIZATION
+// ======================================================
 
-function drawMonster(x, y, t) {
-  X.save()
+function startRound() {
+  createPins()
 
-  X.translate(x, y)
-  X.scale(0.70, 0.70)
+  attempt = 1
+  knockedThisRound = 0
 
-  // Red warning aura
+  phase = 'aim'
+  phaseTime = 0
+  aim = 0
 
-  glow(
-    0, 0,
-    50,
-    '255,65,100',
-    .28
-  )
+  ball = {
+    u: 0,
+    z: 0,
 
-  X.beginPath()
-  X.arc(0, 0, 34, 0, TAU)
+    vx: 0,
+    vz: settings.speed,
 
-  X.strokeStyle = '#ff788baa'
-  X.lineWidth = 1.5
-  X.setLineDash([5, 5])
-  X.stroke()
-  X.setLineDash([])
+    rotation: 0,
+    energy: 1,
 
-  const flap =
-    Math.sin(t * 8) * 8
+    hit: false,
+    gutter: false,
 
-  // Wings
-
-  polygon([
-    [-12, -6],
-    [-48, -27 + flap],
-    [-42, 13],
-    [-29, 5],
-    [-17, 22]
-  ], '#65365d', '#df6584')
-
-  polygon([
-    [12, -6],
-    [48, -27 + flap],
-    [42, 13],
-    [29, 5],
-    [17, 22]
-  ], '#65365d', '#df6584')
-
-  // Horns
-
-  polygon([
-    [-17, -14],
-    [-23, -31],
-    [-4, -20]
-  ], '#49304e')
-
-  polygon([
-    [17, -14],
-    [23, -31],
-    [4, -20]
-  ], '#49304e')
-
-  // Body
-
-  ellipse(
-    0, 0,
-    23, 25,
-    gradient(
-      -20, -25, 20, 25,
-      ['#694260', '#39213f', '#251d38']
-    )
-  )
-
-  // Red angry eyes
-
-  polygon([
-    [-15, -10],
-    [-3, -4],
-    [-13, 1]
-  ], '#ff697d')
-
-  polygon([
-    [15, -10],
-    [3, -4],
-    [13, 1]
-  ], '#ff697d')
-
-  // Fangs
-
-  polygon([
-    [-8, 9],
-    [-2, 9],
-    [-5, 16]
-  ], '#f5d9df')
-
-  polygon([
-    [8, 9],
-    [2, 9],
-    [5, 16]
-  ], '#f5d9df')
-
-  // Danger indicator
-
-  circle(
-    0, -43,
-    9,
-    '#a9415e'
-  )
-
-  text(
-    '!',
-    0, -43,
-    13,
-    '#ffffff'
-  )
-
-  X.restore()
-}
-
-// ==========================================
-// MAGIC FIREBALL
-// ==========================================
-
-function drawFireball(ball) {
-  X.save()
-
-  X.translate(ball.x, ball.y)
-  X.scale(ball.face, 1)
-
-  const flame = gradient(
-    -35, 0, 10, 0,
-    ['#ffb56b00', '#ffb56b', '#fff4c6']
-  )
-
-  X.beginPath()
-  X.moveTo(-38, 0)
-  X.quadraticCurveTo(-10, -18, 8, -9)
-  X.quadraticCurveTo(24, 0, 8, 9)
-  X.quadraticCurveTo(-10, 18, -38, 0)
-
-  X.fillStyle = flame
-  X.fill()
-
-  glow(
-    5, 0,
-    25,
-    '255,190,90',
-    .45
-  )
-
-  circle(
-    5, 0,
-    8,
-    '#fff5ce'
-  )
-
-  X.restore()
-}
-
-// ==========================================
-// HEART ICON
-// ==========================================
-
-function heart(x, y, active) {
-  X.save()
-
-  X.translate(x, y)
-
-  X.beginPath()
-  X.moveTo(0, 9)
-
-  X.bezierCurveTo(
-    -22, -5,
-    -9, -17,
-    0, -8
-  )
-
-  X.bezierCurveTo(
-    9, -17,
-    22, -5,
-    0, 9
-  )
-
-  X.fillStyle =
-    active
-      ? '#ff8da6'
-      : '#625b80'
-
-  X.fill()
-
-  X.restore()
-}
-
-// ==========================================
-// CLEAN HUD
-// ==========================================
-
-function drawHUD() {
-  // Gems
-
-  panel(20, 110, 145, 39)
-
-  text(
-    'GEMS',
-    62, 130,
-    11,
-    '#a5e8d5'
-  )
-
-  text(
-    String(gems),
-    133, 130,
-    20,
-    '#ffffff'
-  )
-
-  // Lives
-
-  panel(W - 190, 110, 170, 39)
-
-  text(
-    'LIVES',
-    W - 155, 130,
-    11,
-    '#e6d8ec'
-  )
-
-  for (let i = 0; i < 3; i++) {
-    heart(
-      W - 116 + i * 32,
-      130,
-      i < lives
-    )
+    contacts: new Set()
   }
 
-  // Defeated monsters
+  banner = ''
+  bannerTime = 0
 
-  panel(20, 157, 145, 32)
+  message =
+    'Move your cursor to aim, then click to bowl!'
 
-  text(
-    `MONSTERS: ${monsters}`,
-    92, 173,
-    11,
-    '#e6d8ec'
+  messageColor = C.ink
+}
+
+function standingPins() {
+  return pins.filter(
+    p => p.state === 'standing'
   )
 }
 
-// ==========================================
-// VISUAL GAME INSTRUCTIONS
-// ==========================================
-
-function drawLegend() {
-  const y = H - 24
-
-  panel(
-    W / 2 - 315,
-    y - 19,
-    630, 38
-  )
-
-  // Green gem
-
-  polygon([
-    [W / 2 - 290, y - 5],
-    [W / 2 - 283, y - 11],
-    [W / 2 - 276, y - 5],
-    [W / 2 - 283, y + 10]
-  ], '#53e3bc')
-
-  text(
-    'COLLECT GEMS',
-    W / 2 - 208, y,
-    12,
-    '#b5ffe2'
-  )
-
-  // Golden star
-
-  starShape(
-    W / 2 - 105,
-    y, 10,
-    '#ffd36a'
-  )
-
-  text(
-    'BONUS STARS',
-    W / 2 - 30, y,
-    12,
-    '#ffe3a0'
-  )
-
-  // Monster warning
-
-  circle(
-    W / 2 + 77,
-    y, 10,
-    '#a9415e'
-  )
-
-  text(
-    '!',
-    W / 2 + 77, y,
-    13,
-    '#ffffff'
-  )
-
-  text(
-    'AVOID MONSTERS',
-    W / 2 + 186, y,
-    12,
-    '#ffb0bf'
-  )
-}
-
-// ==========================================
-// DIFFICULTY-BASED OBJECT SPAWNING
-// ==========================================
-
-function spawnObject(settings) {
-  const roll = Math.random()
-
-  const type =
-    roll < settings.gemChance
-      ? 'gem'
-      : roll <
-        settings.gemChance +
-        settings.bonusChance
-          ? 'bonus'
-          : 'monster'
-
-  const isMonster =
-    type === 'monster'
-
-  const y =
-    200 + Math.random() * (H - 300)
-
-  objects.push({
-    type,
-
-    x: W + 55,
-
-    y,
-
-    baseY: y,
-
-    r: isMonster ? 27 : 23,
-
-    vx:
-      -(80 + Math.random() * 55) *
-      settings.speed *
-      (isMonster ? 1.15 : 1),
-
-    phase:
-      Math.random() * TAU,
-
-    wave:
-      isMonster
-        ? settings.wave
-        : 10,
-
-    frequency:
-      G.diff === 'fast'
-        ? 3 + Math.random() * 2
-        : G.diff === 'medium'
-          ? 2.5
-          : 1.5,
-
-    dead: false
-  })
-}
-
-function notify(value, duration = 1.3) {
+function notify(value, color = C.ink) {
   message = value
-  messageTime = duration
+  messageColor = color
 }
 
-// ==========================================
-// MAIN DRAGON QUEST GAME
-// ==========================================
+// ======================================================
+// CANDY PARTICLES
+// ======================================================
 
-export default {
-  goal: 60,
+function candyBurst(x, y, count = 25) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x,
+      y,
 
-  trail: '#d5b7ff',
+      vx: (Math.random() - .5) * 260,
+      vy: -60 - Math.random() * 180,
 
-  pname: 'DRAGON QUEST',
+      life: 1 + Math.random() * .6,
 
-  hint:
-    'Collect green gems and golden stars. Avoid red monsters!',
+      size: 3 + Math.random() * 5,
 
-  // ========================================
-  // INITIALIZATION
-  // ========================================
+      color: PIN_COLORS[i % 5],
 
-  init() {
-    dragon.x = W / 2
-    dragon.y = H / 2
-    dragon.face = 1
-    dragon.invincible = 0
-
-    objects = []
-    fireballs = []
-    particles = []
-
-    time = 0
-    spawnTimer = 0
-
-    gems = 0
-    monsters = 0
-    lives = 3
-
-    message =
-      'COLLECT GEMS & AVOID MONSTERS!'
-
-    messageTime = 3
-  },
-
-  // ========================================
-  // GAME UPDATE
-  // ========================================
-
-  update(dt) {
-    const settings =
-      DIFFICULTY[G.diff] ||
-      DIFFICULTY.medium
-
-    time += dt
-    spawnTimer -= dt
-
-    messageTime = Math.max(
-      0,
-      messageTime - dt
-    )
-
-    dragon.invincible = Math.max(
-      0,
-      dragon.invincible - dt
-    )
-
-    // ======================================
-    // MOTRIX MOVEMENT
-    // ======================================
-
-    const targetX = Math.max(
-      65,
-      Math.min(W - 65, M.sx)
-    )
-
-    const targetY = Math.max(
-      165,
-      Math.min(H - 90, M.sy)
-    )
-
-    const dx =
-      targetX - dragon.x
-
-    if (Math.abs(dx) > 2) {
-      dragon.face =
-        dx > 0 ? 1 : -1
-    }
-
-    dragon.x +=
-      (targetX - dragon.x) *
-      Math.min(1, dt * 14)
-
-    dragon.y +=
-      (targetY - dragon.y) *
-      Math.min(1, dt * 14)
-
-    // ======================================
-    // MAGICAL FLYING TRAIL
-    // ======================================
-
-    if (Math.random() < dt * 25) {
-      particles.push({
-        x:
-          dragon.x -
-          dragon.face * 50,
-
-        y:
-          dragon.y + 10,
-
-        life: .7,
-
-        size:
-          2 + Math.random() * 3
-      })
-    }
-
-    for (const p of particles) {
-      p.life -= dt
-      p.y += 12 * dt
-    }
-
-    particles = particles.filter(
-      p => p.life > 0
-    )
-
-    // ======================================
-    // DIFFICULTY-BASED SPAWNING
-    // ======================================
-
-    if (spawnTimer <= 0) {
-      spawnTimer =
-        settings.spawn +
-        Math.random() * .25
-
-      spawnObject(settings)
-    }
-
-    // ======================================
-    // UPDATE OBJECTS
-    // ======================================
-
-    for (const o of objects) {
-      if (o.dead) continue
-
-      o.phase += dt * o.frequency
-      o.x += o.vx * dt
-
-      // ====================================
-      // CHALLENGING MONSTER MOVEMENT
-      // ====================================
-
-      if (o.type === 'monster') {
-        const wave =
-          Math.sin(o.phase) * o.wave
-
-        const extraWave =
-          G.diff === 'fast'
-            ? Math.cos(o.phase * 1.7) * 25
-            : 0
-
-        o.y =
-          o.baseY +
-          wave +
-          extraWave
-      }
-
-      else {
-        // Collectibles remain easier to track
-
-        o.y =
-          o.baseY +
-          Math.sin(o.phase) * 10
-      }
-
-      // Keep objects in the playable area
-
-      o.y = Math.max(
-        200,
-        Math.min(H - 100, o.y)
-      )
-
-      // Collision detection
-
-      const distance = Math.hypot(
-        o.x - dragon.x,
-        o.y - dragon.y
-      )
-
-      if (distance < 30 + o.r) {
-
-        // ==================================
-        // COLLECT GREEN GEMS
-        // ==================================
-
-        if (o.type === 'gem') {
-          o.dead = true
-
-          gems++
-          G.hits++
-
-          add(
-            5,
-            o.x,
-            o.y
-          )
-
-          burst(
-            o.x,
-            o.y,
-            '#53e3bc',
-            20
-          )
-
-          sfx(
-            650 + Math.min(G.combo, 10) * 35,
-            .12,
-            'triangle'
-          )
-
-          notify(
-            '+5  MAGICAL GEM!'
-          )
-        }
-
-        // ==================================
-        // COLLECT GOLDEN BONUS STARS
-        // ==================================
-
-        else if (o.type === 'bonus') {
-          o.dead = true
-
-          G.hits++
-
-          add(
-            10,
-            o.x,
-            o.y
-          )
-
-          confetti(
-            o.x,
-            o.y,
-            30
-          )
-
-          burst(
-            o.x,
-            o.y,
-            '#ffd36a',
-            20
-          )
-
-          sfx(
-            1100,
-            .25,
-            'triangle'
-          )
-
-          notify(
-            '+10  ROYAL BONUS!'
-          )
-        }
-
-        // ==================================
-        // MONSTER COLLISION
-        // ==================================
-
-        else if (
-          o.type === 'monster' &&
-          dragon.invincible <= 0
-        ) {
-          o.dead = true
-
-          lives = Math.max(
-            0,
-            lives - 1
-          )
-
-          // Shorter protection on harder levels
-
-          dragon.invincible =
-            settings.protection
-
-          G.shake = .22
-
-          // Higher penalty on harder levels
-
-          add(
-            -settings.penalty,
-            o.x,
-            o.y
-          )
-
-          burst(
-            o.x,
-            o.y,
-            '#ff788b',
-            20
-          )
-
-          sfx(
-            150,
-            .2,
-            'sawtooth'
-          )
-
-          notify(
-            lives > 0
-              ? `-${settings.penalty} WATCH OUT! AVOID MONSTERS!`
-              : 'KEEP GOING! YOU CAN DO IT!',
-            2
-          )
-        }
-      }
-    }
-
-    // ======================================
-    // UPDATE MAGIC FIREBALLS
-    // ======================================
-
-    for (const ball of fireballs) {
-      if (ball.dead) continue
-
-      ball.x +=
-        ball.face * 570 * dt
-
-      ball.life -= dt
-
-      for (const o of objects) {
-        if (
-          o.dead ||
-          o.type !== 'monster'
-        ) {
-          continue
-        }
-
-        const distance = Math.hypot(
-          ball.x - o.x,
-          ball.y - o.y
-        )
-
-        if (distance < 32) {
-          o.dead = true
-          ball.dead = true
-
-          monsters++
-          G.hits++
-
-          add(
-            8,
-            o.x,
-            o.y
-          )
-
-          burst(
-            o.x,
-            o.y,
-            '#e6b7ff',
-            24
-          )
-
-          confetti(
-            o.x,
-            o.y,
-            12
-          )
-
-          sfx(
-            850,
-            .18,
-            'triangle'
-          )
-
-          notify(
-            '+8  MONSTER DEFEATED!'
-          )
-
-          break
-        }
-      }
-    }
-
-    // ======================================
-    // REMOVE EXPIRED OBJECTS
-    // ======================================
-
-    objects = objects.filter(
-      o =>
-        !o.dead &&
-        o.x > -80
-    )
-
-    fireballs = fireballs.filter(
-      b =>
-        !b.dead &&
-        b.life > 0 &&
-        b.x > -50 &&
-        b.x < W + 50
-    )
-  },
-
-  // ========================================
-  // CLICK TO SHOOT MAGIC FIREBALL
-  // ========================================
-
-  click() {
-    fireballs.push({
-      x:
-        dragon.x +
-        dragon.face * 48,
-
-      y:
-        dragon.y,
-
-      face:
-        dragon.face,
-
-      life: 2,
-
-      dead: false
+      rotation: Math.random() * TAU
     })
+  }
+}
 
-    burst(
-      dragon.x + dragon.face * 45,
-      dragon.y,
-      '#ffdca0',
-      8
-    )
+function updateParticles(dt) {
+  for (const p of particles) {
+    p.x += p.vx * dt
+    p.y += p.vy * dt
 
-    sfx(
-      520,
-      .13,
-      'triangle'
-    )
-  },
+    p.vy += 180 * dt
 
-  // ========================================
-  // BACKGROUND
-  // ========================================
+    p.rotation += dt * 4
+    p.life -= dt
+  }
 
-  bg(t) {
-    background(t)
-  },
+  particles = particles.filter(
+    p => p.life > 0
+  )
+}
 
-  // ========================================
-  // DRAW GAME
-  // ========================================
-
-  draw() {
+function drawParticles() {
+  for (const p of particles) {
     X.save()
 
-    // ======================================
-    // DRAGON TRAIL
-    // ======================================
+    X.globalAlpha =
+      Math.min(1, p.life)
 
-    for (const p of particles) {
-      X.save()
-
-      X.globalAlpha = Math.min(
-        1,
-        p.life / .7
-      )
-
-      sparkle(
-        p.x,
-        p.y,
-        p.size,
-        '#e9d5ff'
-      )
-
-      X.restore()
-    }
-
-    // ======================================
-    // DRAW GAME OBJECTS
-    // ======================================
-
-    for (const o of objects) {
-      if (o.dead) continue
-
-      if (o.type === 'gem') {
-        drawGem(
-          o.x,
-          o.y,
-          time + o.phase
-        )
-      }
-
-      else if (o.type === 'bonus') {
-        drawBonus(
-          o.x,
-          o.y,
-          time + o.phase
-        )
-      }
-
-      else {
-        drawMonster(
-          o.x,
-          o.y,
-          time + o.phase
-        )
-      }
-    }
-
-    // ======================================
-    // DRAW FIREBALLS
-    // ======================================
-
-    for (const ball of fireballs) {
-      drawFireball(ball)
-    }
-
-    // ======================================
-    // DRAW PLAYER DRAGON
-    // ======================================
-
-    drawDragon(
-      dragon.x,
-      dragon.y,
-      dragon.face,
-      time
+    star(
+      p.x,
+      p.y,
+      p.size,
+      p.color,
+      p.rotation
     )
-
-    // ======================================
-    // DRAW HUD
-    // ======================================
-
-    drawHUD()
-
-    // ======================================
-    // PLAYER FEEDBACK
-    // ======================================
-
-    if (messageTime > 0) {
-      X.save()
-
-      X.globalAlpha = Math.min(
-        1,
-        messageTime * 2
-      )
-
-      panel(
-        W / 2 - 210,
-        158,
-        420,
-        34
-      )
-
-      text(
-        message,
-        W / 2,
-        175,
-        13,
-        '#fff1d5'
-      )
-
-      X.restore()
-    }
-
-    // ======================================
-    // PERSISTENT INSTRUCTIONS
-    // ======================================
-
-    drawLegend()
 
     X.restore()
   }
 }
+
+// ======================================================
+// REALISTIC ARCADE PIN PHYSICS
+// ======================================================
+
+function knockPin(pin, dx, dz, force) {
+  if (pin.state !== 'standing') {
+    return false
+  }
+
+  // Weak impacts cause wobbling only.
+
+  if (force < settings.fallThreshold) {
+    pin.wobbleTime = .65
+
+    pin.wobble =
+      (dx < 0 ? -1 : 1) *
+      Math.min(.20, force * .5)
+
+    return false
+  }
+
+  const length = Math.hypot(dx, dz) || 1
+
+  const nx = dx / length
+  const nz = dz / length
+
+  pin.state = 'falling'
+  pin.fallTime = 0
+  pin.force = force
+  pin.bounced = false
+
+  pin.vx = nx * force * .65
+  pin.vz = nz * force * .40
+
+  const direction =
+    Math.abs(nx) > .05
+      ? Math.sign(nx)
+      : Math.random() < .5 ? -1 : 1
+
+  pin.angle = pin.wobble || 0
+
+  pin.targetAngle =
+    direction *
+    (Math.PI / 2 + Math.random() * .15)
+
+  pin.wobble = 0
+  pin.wobbleTime = 0
+
+  knockedThisRound++
+  totalPins++
+
+  const pos = project(pin.u, pin.z)
+
+  add(10, pos.x, pos.y - 15)
+
+  burst(
+    pos.x,
+    pos.y - 10,
+    pin.color,
+    5
+  )
+
+  // New clattering sound.
+
+  playBowlingSound('pin', force)
+
+  return true
+}
+
+// ======================================================
+// BALL-TO-PIN COLLISION
+// ======================================================
+
+function checkBallCollision() {
+  if (ball.gutter) return
+
+  for (const pin of pins) {
+    if (pin.state !== 'standing') continue
+
+    if (ball.contacts.has(pin.id)) continue
+
+    const dx = pin.u - ball.u
+    const dz = (pin.z - ball.z) * 3
+
+    const distance = Math.hypot(dx, dz)
+
+    const contactRadius =
+      settings.physicalRadius +
+      settings.pinRadius
+
+    if (distance > contactRadius) continue
+
+    ball.contacts.add(pin.id)
+
+    const precision = clamp(
+      1 - Math.abs(dx) / contactRadius,
+      0, 1
+    )
+
+    const force =
+      (.22 + precision * .90) *
+      settings.impact *
+      ball.energy
+
+    const directionX =
+      Math.abs(dx) < .015
+        ? (Math.random() - .5) * .20
+        : dx
+
+    const knocked = knockPin(
+      pin,
+      directionX,
+      Math.max(.06, dz),
+      force
+    )
+
+    if (knocked) {
+      // Powerful first impact sound.
+
+      if (!ball.hit) {
+        playBowlingSound('impact', force)
+      }
+
+      ball.hit = true
+
+      ball.energy = Math.max(
+        .18,
+        ball.energy - force * .18
+      )
+
+      ball.vz *= .89
+
+      ball.vx -=
+        Math.sign(directionX) *
+        force * .065
+
+      const pos = project(pin.u, pin.z)
+
+      ring(
+        pos.x,
+        pos.y - 8,
+        18,
+        '#FFFFFF'
+      )
+    } else {
+      ball.energy *= .94
+      ball.vz *= .96
+
+      ball.vx -=
+        Math.sign(directionX) * .025
+
+      sfx(190, .07, 'sine')
+    }
+  }
+}
+
+// ======================================================
+// PIN-TO-PIN COLLISION
+// ======================================================
+
+function checkPinCollision(pin) {
+  if (pin.force < .12) return
+
+  for (const other of pins) {
+    if (other === pin) continue
+    if (other.state !== 'standing') continue
+    if (pin.contacts.has(other.id)) continue
+
+    const dx = other.u - pin.u
+    const dz = (other.z - pin.z) * 3
+
+    const distance = Math.hypot(dx, dz)
+
+    const tilt =
+      Math.abs(Math.sin(pin.angle))
+
+    const reach =
+      settings.pinRadius * 2 +
+      tilt * .10
+
+    if (distance > reach) continue
+
+    const approach =
+      pin.vx * dx +
+      pin.vz * dz * 3
+
+    if (approach <= 0) continue
+
+    pin.contacts.add(other.id)
+
+    const transfer =
+      pin.force *
+      (
+        settings.name === 'Easy'
+          ? .72
+          : settings.name === 'Normal'
+            ? .60
+            : .50
+      )
+
+    knockPin(
+      other,
+      dx,
+      dz,
+      transfer
+    )
+
+    pin.force *= .60
+    pin.vx *= .65
+    pin.vz *= .65
+  }
+}
+
+// ======================================================
+// UPDATE FALLING PINS
+// ======================================================
+
+function updatePins(dt) {
+  for (const pin of pins) {
+    if (pin.state === 'standing') {
+      if (pin.wobbleTime > 0) {
+        pin.wobbleTime -= dt
+
+        pin.wobble =
+          Math.sin(pin.wobbleTime * 22) *
+          pin.wobbleTime * .20
+      } else {
+        pin.wobble = 0
+      }
+
+      continue
+    }
+
+    if (pin.state !== 'falling') continue
+
+    pin.fallTime += dt
+
+    pin.u += pin.vx * dt
+    pin.z += pin.vz * dt
+
+    // Friction.
+
+    pin.vx *= Math.exp(-2.7 * dt)
+    pin.vz *= Math.exp(-2.5 * dt)
+
+    pin.force *= Math.exp(-1.1 * dt)
+
+    if (Math.abs(pin.u) > 1.02) {
+      pin.u = clamp(
+        pin.u, -1.02, 1.02
+      )
+
+      pin.vx *= -.22
+    }
+
+    if (pin.z > 1.03) {
+      pin.z = 1.03
+      pin.vz *= -.18
+    }
+
+    const fallProgress = clamp(
+      pin.fallTime / .55,
+      0, 1
+    )
+
+    const ease =
+      1 - Math.pow(1 - fallProgress, 3)
+
+    pin.angle =
+      pin.targetAngle * ease
+
+    // Sound when the pin lands.
+
+    if (
+      pin.fallTime >= .55 &&
+      !pin.bounced
+    ) {
+      pin.bounced = true
+
+      playBowlingSound('bounce')
+    }
+
+    // Small physical bounce.
+
+    if (
+      pin.fallTime > .55 &&
+      pin.fallTime < .90
+    ) {
+      const bounceTime =
+        pin.fallTime - .55
+
+      pin.angle +=
+        Math.sin(bounceTime * 22) *
+        Math.exp(-bounceTime * 8) *
+        .10
+    }
+
+    if (pin.fallTime < .95) {
+      checkPinCollision(pin)
+    }
+
+    // Keep fallen pins visible.
+
+    if (pin.fallTime >= 1.20) {
+      playBowlingSound('settle')
+
+      pin.state = 'fallen'
+      pin.angle = pin.targetAngle
+
+      pin.vx = 0
+      pin.vz = 0
+      pin.force = 0
+    }
+  }
+}
+
+// ======================================================
+// ROLLING BALL
+// ======================================================
+
+function ballPosition() {
+  const pos = project(ball.u, ball.z)
+
+  const radius = lerp(
+    settings.ballRadius,
+    settings.ballRadius * .38,
+    clamp(ball.z, 0, 1)
+  )
+
+  return {
+    x: pos.x,
+    y: pos.y,
+    radius
+  }
+}
+
+function rollBall() {
+  if (phase !== 'aim') return
+
+  pins = pins.filter(
+    pin => pin.state === 'standing'
+  )
+
+  ball = {
+    u: aim,
+    z: 0,
+
+    vx: 0,
+    vz: settings.speed,
+
+    rotation: 0,
+    energy: 1,
+
+    hit: false,
+    gutter: false,
+
+    contacts: new Set()
+  }
+
+  phase = 'rolling'
+  phaseTime = 0
+
+  rollingSoundTimer = 0
+
+  notify('Here comes your candy ball!')
+
+  playBowlingSound('release')
+}
+
+function updateBall(dt) {
+  const steps = 8
+  const subDt = dt / steps
+
+  for (let i = 0; i < steps; i++) {
+    ball.u += ball.vx * subDt
+    ball.z += ball.vz * subDt
+
+    ball.rotation +=
+      subDt * ball.vz * 9
+
+    ball.vx *= Math.exp(-.65 * subDt)
+    ball.vz *= Math.exp(-.12 * subDt)
+
+    ball.vz = Math.max(.24, ball.vz)
+
+    // Gutter detection.
+
+    if (
+      Math.abs(ball.u) >
+      1 - settings.physicalRadius * .35
+    ) {
+      ball.gutter = true
+
+      ball.u = clamp(
+        ball.u, -1.06, 1.06
+      )
+    }
+
+    if (ball.z > .56) {
+      checkBallCollision()
+    }
+
+    if (ball.z >= 1.08) {
+      phase = 'settling'
+      phaseTime = 0
+
+      break
+    }
+  }
+}
+
+// ======================================================
+// STRIKE AND SPARE REWARDS
+// ======================================================
+
+function celebrate(title, bonus) {
+  banner = title
+  bannerTime = 2.6
+
+  add(bonus, W / 2, 270)
+
+  confetti(
+    W / 2, 260, 65
+  )
+
+  candyBurst(
+    W / 2, 270, 45
+  )
+
+  ring(
+    W / 2, 270, 65,
+    '#F4CF83'
+  )
+
+  if (title === 'SWEET STRIKE!') {
+    playBowlingSound('strike')
+  } else {
+    playBowlingSound('spare')
+  }
+}
+
+function finishAttempt() {
+  if (ball.hit) {
+    G.hits++
+  } else {
+    G.combo = 0
+
+    playBowlingSound('miss')
+  }
+
+  const remaining =
+    standingPins().length
+
+  if (remaining === 0) {
+    streak++
+
+    if (attempt === 1) {
+      strikes++
+
+      celebrate(
+        'SWEET STRIKE!',
+        50
+      )
+
+      notify(
+        'Amazing! All pins knocked down in one roll!',
+        C.green
+      )
+    } else {
+      spares++
+
+      celebrate(
+        'SUPER SPARE!',
+        25
+      )
+
+      notify(
+        'Wonderful! You cleared every pin!',
+        C.green
+      )
+    }
+
+    phase = 'roundEnd'
+    phaseTime = 0
+
+    return
+  }
+
+  // Automatic second roll.
+
+  if (attempt === 1) {
+    attempt = 2
+
+    phase = 'betweenRolls'
+    phaseTime = 0
+
+    notify(
+      ball.hit
+        ? `${remaining} pins left. Preparing your second roll...`
+        : 'Almost! Preparing your second roll...'
+    )
+
+    return
+  }
+
+  streak = 0
+
+  phase = 'roundEnd'
+  phaseTime = 0
+
+  notify(
+    knockedThisRound > 0
+      ? `Nice work! You knocked down ${knockedThisRound} pins!`
+      : 'Keep practising! You can do it!'
+  )
+}
+
+// ======================================================
+// TOP GAME INFORMATION
+// ======================================================
+
+function drawHeader() {
+  panel(
+    32, 72,
+    W - 64, 66, 17
+  )
+
+  text(
+    'SWEET STRIKE ADVENTURE',
+    52, 93, 18,
+    C.ink, 800, 'left'
+  )
+
+  text(
+    `${settings.name} Mode  /  Round ${roundNumber} of ${settings.rounds}`,
+    52, 117, 12,
+    C.muted, 600, 'left'
+  )
+
+  const start = 520
+  const gap = 32
+
+  for (let i = 0; i < settings.rounds; i++) {
+    const active =
+      i === roundNumber - 1
+
+    const done =
+      i < roundNumber - 1
+
+    circle(
+      start + i * gap,
+      103,
+      12,
+      done
+        ? C.mint
+        : active
+          ? C.purple
+          : '#F0EAF5'
+    )
+
+    text(
+      done ? '✓' : i + 1,
+      start + i * gap,
+      103, 11,
+      done || active
+        ? C.white
+        : C.muted
+    )
+  }
+
+  round(
+    32, 144,
+    W - 64, 7, 4,
+    '#FFFFFF88'
+  )
+
+  round(
+    32, 144,
+    (W - 64) *
+    roundNumber / settings.rounds,
+    7, 4,
+    '#B49ADB'
+  )
+}
+
+// ======================================================
+// LEFT SCOREBOARD
+// ======================================================
+
+function drawScoreboard() {
+  panel(
+    22, 195,
+    155, 220
+  )
+
+  text(
+    'BOWLING STATS',
+    99, 218, 12
+  )
+
+  const stats = [
+    ['PINS', totalPins, C.pink],
+    ['STRIKES', strikes, C.yellow],
+    ['SPARES', spares, C.mint],
+    ['STREAK', streak, C.purple]
+  ]
+
+  stats.forEach(
+    ([label, value, color], i) => {
+      const y = 238 + i * 40
+
+      round(
+        34, y,
+        131, 33, 9,
+        '#FAF7FD'
+      )
+
+      circle(
+        47, y + 16,
+        5, color
+      )
+
+      text(
+        label,
+        59, y + 16,
+        10, C.muted,
+        700, 'left'
+      )
+
+      text(
+        value,
+        146, y + 16,
+        18, C.ink
+      )
+    }
+  )
+}
+
+// ======================================================
+// RIGHT ROUND PANEL
+// ======================================================
+
+function drawRoundPanel() {
+  panel(
+    W - 177, 195,
+    155, 180
+  )
+
+  text(
+    'YOUR TURN',
+    W - 99, 217, 13
+  )
+
+  for (let i = 0; i < 2; i++) {
+    const x =
+      W - 127 + i * 56
+
+    circle(
+      x, 254, 22,
+      i + 1 === attempt
+        ? '#E8DCF7'
+        : '#F5F0F7'
+    )
+
+    text(
+      i + 1,
+      x, 254, 18,
+      i + 1 === attempt
+        ? '#8869B6'
+        : '#C0B2CC'
+    )
+  }
+
+  text(
+    `Roll ${attempt} of 2`,
+    W - 99, 291, 13
+  )
+
+  line(
+    W - 158, 310,
+    W - 40, 310,
+    '#E9E0EF', 1
+  )
+
+  text(
+    standingPins().length,
+    W - 99, 335,
+    25, '#9B7DC6'
+  )
+
+  text(
+    'PINS REMAINING',
+    W - 99, 357,
+    10, C.muted
+  )
+}
+
+// ======================================================
+// BALL COLOUR SELECTOR
+// ======================================================
+
+function drawBallSelector() {
+  panel(
+    22, 429,
+    155, 89
+  )
+
+  text(
+    'CHOOSE YOUR BALL',
+    99, 447, 10
+  )
+
+  for (let i = 0; i < 4; i++) {
+    const x = 44 + i * 36
+    const y = 482
+
+    if (ballColor === i) {
+      circle(
+        x, y, 17,
+        '#B69BDE'
+      )
+    }
+
+    circle(
+      x, y, 14,
+      BALL_COLORS[i][1]
+    )
+
+    oval(
+      x - 4,
+      y - 5,
+      5, 3,
+      '#FFFFFF99'
+    )
+
+    buttons.push({
+      id: `ball-${i}`,
+      x: x - 17,
+      y: y - 17,
+      w: 34,
+      h: 34
+    })
+  }
+}
+
+// ======================================================
+// AIMING GUIDE
+// ======================================================
+
+function drawAim() {
+  const pos = project(aim, 0)
+
+  // Only Easy mode has an aiming guideline.
+
+  if (settings.guidance) {
+    X.save()
+
+    X.setLineDash([7, 8])
+
+    const target =
+      project(aim, .78)
+
+    line(
+      pos.x,
+      pos.y - 30,
+      target.x,
+      target.y,
+      '#9A70C6AA',
+      3
+    )
+
+    X.setLineDash([])
+
+    circle(
+      target.x,
+      target.y,
+      7,
+      '#FFFFFFAA'
+    )
+
+    X.restore()
+  }
+
+  poly([
+    [pos.x, 451],
+    [pos.x - 9, 466],
+    [pos.x + 9, 466]
+  ], '#A385CA')
+
+  drawBall(
+    pos.x,
+    pos.y,
+    settings.ballRadius,
+    0
+  )
+
+  round(
+    pos.x - 42,
+    546,
+    84, 20, 8,
+    '#FFFFFFCC'
+  )
+
+  text(
+    'CLICK TO ROLL',
+    pos.x, 556, 10
+  )
+}
+
+// ======================================================
+// CELEBRATION BANNER
+// ======================================================
+
+function drawBanner() {
+  if (bannerTime <= 0 || !banner) {
+    return
+  }
+
+  X.save()
+
+  const scale =
+    1 + Math.sin(clock * 5) * .035
+
+  X.translate(W / 2, 365)
+  X.scale(scale, scale)
+
+  X.shadowColor = '#A480C955'
+  X.shadowBlur = 22
+
+  round(
+    -190, -49,
+    380, 98, 24,
+    gradient(
+      -190, 0, 190, 0,
+      [
+        '#F9D5E6',
+        '#F0E1FF',
+        '#FCE8B8'
+      ]
+    )
+  )
+
+  X.shadowBlur = 0
+
+  star(
+    -145, -2,
+    19, '#E5B859'
+  )
+
+  star(
+    145, -2,
+    19, '#E5B859'
+  )
+
+  text(
+    banner,
+    0, -8, 29,
+    '#8964B2', 900
+  )
+
+  text(
+    banner === 'SWEET STRIKE!'
+      ? '+50 BONUS POINTS'
+      : '+25 BONUS POINTS',
+    0, 25, 14,
+    '#A47B50'
+  )
+
+  X.restore()
+}
+
+// ======================================================
+// AUTOMATIC SECOND ROLL INDICATOR
+// ======================================================
+
+function drawSecondRollIndicator() {
+  if (phase !== 'betweenRolls') return
+
+  panel(
+    W - 177, 392,
+    155, 50, 12
+  )
+
+  text(
+    'SECOND ROLL',
+    W - 99, 406,
+    11, C.ink
+  )
+
+  round(
+    W - 163, 421,
+    127, 7, 4,
+    '#EEE7F5'
+  )
+
+  round(
+    W - 163, 421,
+    127 * clamp(phaseTime / 1.5, 0, 1),
+    7, 4,
+    '#B59BDF'
+  )
+}
+
+// ======================================================
+// FEEDBACK
+// ======================================================
+
+function drawFeedback() {
+  const w = 570
+  const x = (W - w) / 2
+
+  round(
+    x, 572,
+    w, 24, 10,
+    '#FFFFFFEE'
+  )
+
+  text(
+    message,
+    W / 2, 584,
+    12, messageColor,
+    600
+  )
+}
+
+// ======================================================
+// NEXT ROUND BUTTON
+// ======================================================
+
+function drawNextButton() {
+  if (phase !== 'roundEnd') return
+  if (phaseTime < .8) return
+
+  button(
+    'next',
+    roundNumber >= settings.rounds
+      ? 'VIEW RESULTS'
+      : 'NEXT ROUND',
+    W - 177, 392,
+    155, 38,
+    '#CFE8D8'
+  )
+}
+
+// ======================================================
+// MAIN GAME
+// ======================================================
+
+const dragon = {
+  untimed: true,
+
+  goal: 180,
+
+  trail: '#D9B9EF',
+
+  pname: 'CANDY BOWLING',
+
+  hint:
+    'Move your cursor to aim and click to roll the ball!',
+
+  init() {
+    settings = difficulty()
+
+    roundNumber = 1
+    attempt = 1
+
+    clock = 0
+    phaseTime = 0
+
+    totalPins = 0
+    strikes = 0
+    spares = 0
+    streak = 0
+
+    ballColor = 0
+
+    particles = []
+    buttons = []
+
+    musicEnabled = true
+    musicTimer = .5
+    musicIndex = 0
+
+    rollingSoundTimer = 0
+    soundQueue = []
+
+    lastPinSound = -10
+    lastSettleSound = -10
+
+    finished = false
+
+    const pinCount =
+      settings.rows *
+      (settings.rows + 1) / 2
+
+    this.goal = Math.round(
+      settings.rounds *
+      (pinCount * 10 + 50) *
+      .60
+    )
+
+    startRound()
+  },
+
+  update(dt) {
+    if (finished) return
+
+    clock += dt
+    phaseTime += dt
+
+    bannerTime = Math.max(
+      0,
+      bannerTime - dt
+    )
+
+    // Music and enhanced sound effects.
+
+    updateSoundQueue()
+    updateRollingSound(dt)
+
+    updateParticles(dt)
+
+    // Mouse-controlled aiming.
+
+    if (phase === 'aim') {
+      aim = clamp(
+        (M.sx - W / 2) / 285,
+        -.98, .98
+      )
+    }
+
+    if (phase === 'rolling') {
+      updateBall(dt)
+    }
+
+    updatePins(dt)
+
+    // Wait until all falling pins settle.
+
+    if (phase === 'settling') {
+      const stillFalling =
+        pins.some(
+          pin => pin.state === 'falling'
+        )
+
+      if (
+        phaseTime >= 1.2 &&
+        !stillFalling
+      ) {
+        finishAttempt()
+      }
+    }
+
+    // Automatically prepare the second roll.
+    // No additional button click required.
+
+    if (phase === 'betweenRolls') {
+      if (phaseTime >= 1.5) {
+        pins = pins.filter(
+          pin => pin.state === 'standing'
+        )
+
+        phase = 'aim'
+        phaseTime = 0
+
+        notify(
+          'Aim at the remaining pins!'
+        )
+
+        playBowlingSound('ready')
+      }
+    }
+  },
+
+  click(x, y) {
+    if (finished) return
+
+    const target = buttons.find(
+      b => inside(x, y, b)
+    )
+
+    // Interface buttons do not count
+    // towards bowling accuracy.
+
+    if (target) {
+      G.clicks = Math.max(
+        0,
+        G.clicks - 1
+      )
+
+      // Background music toggle.
+
+      if (target.id === 'music') {
+        musicEnabled = !musicEnabled
+        return
+      }
+
+      // Ball colour selection.
+
+      if (target.id.startsWith('ball-')) {
+        if (phase === 'aim') {
+          ballColor = Number(
+            target.id.split('-')[1]
+          )
+
+          sfx(650, .12, 'sine')
+        }
+
+        return
+      }
+
+      // Next round / final results.
+
+      if (target.id === 'next') {
+        if (phase !== 'roundEnd') return
+
+        if (
+          roundNumber >= settings.rounds
+        ) {
+          finished = true
+          soundQueue = []
+
+          finishGame()
+
+          return
+        }
+
+        roundNumber++
+
+        startRound()
+
+        playBowlingSound('ready')
+
+        return
+      }
+    }
+
+    // Prevent extra clicks while the
+    // ball or pins are moving.
+
+    if (phase !== 'aim') {
+      G.clicks = Math.max(
+        0,
+        G.clicks - 1
+      )
+
+      return
+    }
+
+    // Only clicks inside the bowling area
+    // trigger a roll.
+
+    if (
+      x < W / 2 - 300 ||
+      x > W / 2 + 300 ||
+      y < 155 ||
+      y > 565
+    ) {
+      G.clicks = Math.max(
+        0,
+        G.clicks - 1
+      )
+
+      return
+    }
+
+    aim = clamp(
+      (x - W / 2) / 285,
+      -.98, .98
+    )
+
+    rollBall()
+  },
+
+  bg(t) {
+    drawBackground(t)
+  },
+
+  draw() {
+    X.save()
+
+    buttons = []
+
+    drawLane()
+
+    // Draw standing pins, fallen pins
+    // and moving ball in depth order.
+
+    const objects = pins.map(pin => ({
+      type: 'pin',
+      z: pin.z,
+      pin
+    }))
+
+    if (phase === 'rolling') {
+      objects.push({
+        type: 'ball',
+        z: ball.z
+      })
+    }
+
+    objects.sort(
+      (a, b) => b.z - a.z
+    )
+
+    for (const object of objects) {
+      if (object.type === 'pin') {
+        drawPin(object.pin)
+      } else {
+        const pos = ballPosition()
+
+        drawBall(
+          pos.x,
+          pos.y,
+          pos.radius,
+          ball.rotation
+        )
+      }
+    }
+
+    if (phase === 'aim') {
+      drawAim()
+    }
+
+    drawHeader()
+    drawScoreboard()
+    drawRoundPanel()
+    drawBallSelector()
+
+    drawSecondRollIndicator()
+    drawNextButton()
+
+    drawParticles()
+    drawBanner()
+    drawFeedback()
+
+    X.restore()
+  }
+}
+
+export default dragon

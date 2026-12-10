@@ -1054,10 +1054,10 @@ const ACTION = {
 }
 
 const SERVE = {
-  x: 545,
-  y: 342,
-  w: 260,
-  h: 46
+  x: 480,
+  y: 351,
+  w: 300,
+  h: 38
 }
 
 const REVIEW = {
@@ -1362,25 +1362,19 @@ function prepareOrder() {
 
   const gap = 12
 
-  const width = Math.min(
-    132,
-    (860 - gap * (ingredients.length - 1)) /
-    ingredients.length
-  )
+const width =
+  (830 - gap * (ingredients.length - 1)) /
+  ingredients.length
 
-  const start =
-    (W - (
-      width * ingredients.length +
-      gap * (ingredients.length - 1)
-    )) / 2
+const start = 65
 
-  cards = ingredients.map((id, i) => ({
-    id,
-    x: start + i * (width + gap),
-    y: 438,
-    w: width,
-    h: 112
-  }))
+cards = ingredients.map((id, i) => ({
+  id,
+  x: start + i * (width + gap),
+  y: 438,
+  w: width,
+  h: 112
+}))
 
   memoryMode = G.diff === 'fast'
 
