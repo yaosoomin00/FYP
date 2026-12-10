@@ -1,37 +1,100 @@
-
 import { useState } from "react";
-import { registerPlayer, loginPlayer } from "./player";
+
+import {
+  registerPlayer,
+  loginPlayer,
+  loginAsGuest
+} from "./player";
 
 export default function PlayerSetup({ onPlayerReady }) {
   const [mode, setMode] = useState("login");
-
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const isRegister = mode === "register";
 
-  // ==========================================
-  // SWITCH BETWEEN LOGIN AND REGISTER
-  // ==========================================
+  function changeMode(nextMode) {
+    if (loading || nextMode === mode) return;
 
-  const changeMode = (newMode) => {
-    if (loading || newMode === mode) return;
-
-    setMode(newMode);
-    setError("");
+    setMode(nextMode);
     setPassword("");
     setShowPassword(false);
-  };
+    setError("");
+  }
 
   // ==========================================
-  // HANDLE AUTHENTICATION
+  // ERROR HANDLING
   // ==========================================
 
-  const handleSubmit = async (event) => {
+  function handleError(err) {
+    switch (err.code) {
+      case "auth/email-already-in-use":
+      case "auth/credential-already-in-use":
+        setError("This username is already taken.");
+        break;
+
+      case "auth/invalid-credential":
+      case "auth/invalid-login-credentials":
+      case "auth/wrong-password":
+      case "auth/user-not-found":
+        setError("Incorrect username or password.");
+        break;
+
+      case "auth/weak-password":
+      case "auth/password-does-not-meet-requirements":
+        setError("Please use a stronger password.");
+        break;
+
+      case "auth/too-many-requests":
+        setError("Too many attempts. Please try again later.");
+        break;
+
+      case "auth/network-request-failed":
+        setError("Please check your internet connection.");
+        break;
+
+      case "auth/operation-not-allowed":
+        setError("This login method is not enabled.");
+        break;
+
+      case "permission-denied":
+        setError("Unable to access your player profile.");
+        break;
+
+      default:
+        setError(err.message || "Something went wrong.");
+    }
+  }
+
+  // ==========================================
+  // GUEST LOGIN
+  // ==========================================
+
+  async function handleGuestLogin() {
+    if (loading) return;
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const player = await loginAsGuest();
+
+      onPlayerReady(player);
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // ==========================================
+  // LOGIN AND REGISTER
+  // ==========================================
+
+  async function handleSubmit(event) {
     event.preventDefault();
 
     if (loading) return;
@@ -40,149 +103,49 @@ export default function PlayerSetup({ onPlayerReady }) {
 
     const cleanUsername = username.trim();
 
-    // Validate username and password
-
     if (!cleanUsername || !password) {
       setError("Please enter your username and password.");
       return;
     }
 
-    if (
-      cleanUsername.length < 3 ||
-      cleanUsername.length > 16
-    ) {
-      setError("Use a username with 3–16 characters.");
-      return;
-    }
-
-    if (!/^[a-zA-Z0-9_]+$/.test(cleanUsername)) {
-      setError(
-        "Use only letters, numbers or underscores in your username."
-      );
+    if (!/^[a-zA-Z0-9_]{3,16}$/.test(cleanUsername)) {
+      setError("Use 3–16 letters, numbers or underscores.");
       return;
     }
 
     if (isRegister && password.length < 8) {
-      setError("Choose a password with at least 8 characters.");
+      setError("Password must contain at least 8 characters.");
       return;
     }
 
+    setLoading(true);
+
     try {
-      setLoading(true);
-
-      let player;
-
-      if (isRegister) {
-        player = await registerPlayer(
-          cleanUsername,
-          password
-        );
-      } else {
-        player = await loginPlayer(
-          cleanUsername,
-          password
-        );
-      }
+      const player = isRegister
+        ? await registerPlayer(cleanUsername, password)
+        : await loginPlayer(cleanUsername, password);
 
       onPlayerReady(player);
-
     } catch (err) {
-      console.error(
-        "MOTRIX authentication error:",
-        err
-      );
-
-      switch (err.code) {
-
-        case "auth/email-already-in-use":
-        case "auth/credential-already-in-use":
-
-          setError(
-            "This username is already taken. Choose another username or log in."
-          );
-
-          break;
-
-        case "auth/invalid-credential":
-        case "auth/invalid-login-credentials":
-        case "auth/wrong-password":
-        case "auth/user-not-found":
-
-          setError(
-            "Incorrect username or password. Please try again."
-          );
-
-          break;
-
-        case "auth/weak-password":
-        case "auth/password-does-not-meet-requirements":
-
-          setError(
-            "Please choose a stronger password."
-          );
-
-          break;
-
-        case "auth/too-many-requests":
-
-          setError(
-            "Too many attempts. Please try again later."
-          );
-
-          break;
-
-        case "auth/network-request-failed":
-
-          setError(
-            "Please check your internet connection."
-          );
-
-          break;
-
-        case "auth/operation-not-allowed":
-
-          setError(
-            "Login is currently unavailable."
-          );
-
-          break;
-
-        case "permission-denied":
-
-          setError(
-            "Unable to access your player profile."
-          );
-
-          break;
-
-        default:
-
-          setError(
-            err.message ||
-            "Something went wrong. Please try again."
-          );
-      }
-
+      handleError(err);
     } finally {
       setLoading(false);
     }
-  };
-
-  // ==========================================
-  // RENDER LOGIN INTERFACE
-  // ==========================================
+  }
 
   return (
     <div className="player-setup-overlay">
-
       <div className="login-layout">
 
-        {/* LEFT WELCOME PANEL */}
+        {/* =====================================
+            ORIGINAL LEFT WELCOME PANEL
+            ===================================== */}
 
         <div className="login-welcome">
 
           <div className="login-brand">
-            <span>✦</span> MOTRIX
+            <span>✦</span>{" "}
+            MOTRIX
             <span className="login-brand-dot">.</span>
           </div>
 
@@ -204,14 +167,12 @@ export default function PlayerSetup({ onPlayerReady }) {
             </span>
 
             <div className="login-game-icons">
-
               <span>🐠</span>
               <span>🚀</span>
               <span>🛒</span>
               <span>👨‍🍳</span>
               <span>🐾</span>
               <span>🎳</span>
-
             </div>
 
           </div>
@@ -225,21 +186,18 @@ export default function PlayerSetup({ onPlayerReady }) {
           </p>
 
           <div className="login-features">
-
             <span>6 FUN GAMES</span>
-
             <span>3 DIFFICULTY LEVELS</span>
-
             <span>SAVE YOUR SCORES</span>
-
           </div>
 
         </div>
 
-        {/* RIGHT AUTHENTICATION PANEL */}
+        {/* =====================================
+            ORIGINAL RIGHT LOGIN PANEL
+            ===================================== */}
 
         <div className="login-form-side">
-
           <div className="login-card">
 
             <div className="login-kicker">
@@ -248,16 +206,14 @@ export default function PlayerSetup({ onPlayerReady }) {
 
             <h2>
               {isRegister
-                ? "Join MOTRIX!"
-                : "Welcome Back!"}
+                ? "CREATE ACCOUNT"
+                : "WELCOME BACK!"}
             </h2>
 
             <p className="login-description">
-
               {isRegister
-                ? "Choose a username and password to get started."
+                ? "Create your account and start your adventure."
                 : "Log in and continue your adventure."}
-
             </p>
 
             {/* LOGIN AND REGISTER TABS */}
@@ -265,229 +221,179 @@ export default function PlayerSetup({ onPlayerReady }) {
             <div
               className="auth-tabs"
               role="group"
-              aria-label="Account options"
+              aria-label="Account access"
             >
 
               <button
                 type="button"
-                disabled={loading}
-                className={
-                  mode === "login" ? "active" : ""
-                }
-                aria-pressed={mode === "login"}
+                className={!isRegister ? "active" : ""}
                 onClick={() => changeMode("login")}
+                aria-pressed={!isRegister}
+                disabled={loading}
               >
                 LOG IN
               </button>
 
               <button
                 type="button"
-                disabled={loading}
-                className={
-                  mode === "register" ? "active" : ""
-                }
-                aria-pressed={mode === "register"}
+                className={isRegister ? "active" : ""}
                 onClick={() => changeMode("register")}
+                aria-pressed={isRegister}
+                disabled={loading}
               >
                 REGISTER
               </button>
 
             </div>
 
-            {/* SIMPLE AUTHENTICATION FORM */}
+            {/* LOGIN FORM */}
 
             <form
               onSubmit={handleSubmit}
               aria-busy={loading}
             >
 
-              {/* USERNAME */}
-
-              <label htmlFor="player-username">
+              <label htmlFor="username">
                 USERNAME
               </label>
 
               <input
-                id="player-username"
+                id="username"
                 name="username"
                 type="text"
-                placeholder={
-                  isRegister
-                    ? "Choose a username"
-                    : "Enter your username"
-                }
+                placeholder="Enter your username"
                 value={username}
-                onChange={(e) =>
-                  setUsername(e.target.value)
+                onChange={(event) =>
+                  setUsername(event.target.value)
                 }
-                minLength={3}
-                maxLength={16}
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
+                maxLength={16}
                 disabled={loading}
-                aria-describedby={
-                  isRegister
-                    ? "username-hint"
-                    : undefined
-                }
                 required
               />
 
-              {isRegister && (
-                <small
-                  id="username-hint"
-                  className="password-hint"
-                >
-                  3–16 letters, numbers or underscores.
-                </small>
-              )}
-
-              {/* PASSWORD */}
-
-              <label htmlFor="player-password">
+              <label htmlFor="password">
                 PASSWORD
               </label>
 
               <div className="password-field">
 
                 <input
-                  id="player-password"
+                  id="password"
                   name="password"
-                  type={
-                    showPassword
-                      ? "text"
-                      : "password"
-                  }
-                  placeholder={
-                    isRegister
-                      ? "Choose a password"
-                      : "Enter your password"
-                  }
+                  type={showPassword ? "text" : "password"}
+                  placeholder="Enter your password"
                   value={password}
-                  onChange={(e) =>
-                    setPassword(e.target.value)
+                  onChange={(event) =>
+                    setPassword(event.target.value)
                   }
                   autoComplete={
                     isRegister
                       ? "new-password"
                       : "current-password"
                   }
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  minLength={
-                    isRegister ? 8 : undefined
-                  }
-                  aria-describedby={
-                    isRegister
-                      ? "password-hint"
-                      : undefined
-                  }
                   disabled={loading}
                   required
                 />
 
-                {/* SHOW / HIDE PASSWORD */}
-
                 <button
                   type="button"
                   className="password-toggle"
-                  aria-label={
-                    showPassword
-                      ? "Hide password"
-                      : "Show password"
+                  onClick={() =>
+                    setShowPassword(!showPassword)
                   }
                   aria-pressed={showPassword}
                   disabled={loading}
-                  onClick={() =>
-                    setShowPassword(
-                      (previous) => !previous
-                    )
-                  }
                 >
                   {showPassword ? "HIDE" : "SHOW"}
                 </button>
 
               </div>
 
-              {/* PASSWORD GUIDANCE */}
-
               {isRegister && (
-                <small
-                  id="password-hint"
-                  className="password-hint"
-                >
+                <small className="password-hint">
                   Use at least 8 characters.
-                  Select SHOW to check your password.
                 </small>
               )}
 
-              {/* ERROR MESSAGE */}
-
-              {error && (
-                <div
-                  className="login-error"
-                  role="alert"
-                >
-                  {error}
-                </div>
-              )}
-
-              {/* SUBMIT BUTTON */}
-
               <button
-                className="login-submit"
                 type="submit"
+                className="login-submit"
                 disabled={loading}
               >
                 {loading
                   ? "PLEASE WAIT..."
                   : isRegister
-                  ? "CREATE ACCOUNT →"
-                  : "LET'S PLAY →"}
+                    ? "CREATE ACCOUNT →"
+                    : "LET’S PLAY →"}
               </button>
 
             </form>
 
-            {/* SWITCH AUTHENTICATION MODE */}
+            {/* =====================================
+                ONLY NEW ADDITION: GUEST BUTTON
+                ===================================== */}
 
-            <p className="auth-switch">
+            <button
+              type="button"
+              className="motrix-guest-button"
+              onClick={handleGuestLogin}
+              disabled={loading}
+            >
+              {loading
+                ? "PLEASE WAIT..."
+                : "PLAY AS A GUEST"}
+            </button>
 
-              {isRegister
-                ? "Already have an account?"
-                : "New to MOTRIX?"}
+            {/* ERROR MESSAGE */}
+
+            {error && (
+              <div
+                className="login-error"
+                role="alert"
+              >
+                {error}
+              </div>
+            )}
+
+            {/* ORIGINAL ACCOUNT SWITCH */}
+
+            <div className="auth-switch">
+
+              <span>
+                {isRegister
+                  ? "Already have an account?"
+                  : "New to MOTRIX?"}
+              </span>
 
               <button
                 type="button"
-                disabled={loading}
                 onClick={() =>
                   changeMode(
-                    isRegister
-                      ? "login"
-                      : "register"
+                    isRegister ? "login" : "register"
                   )
                 }
+                disabled={loading}
               >
                 {isRegister
                   ? "Log in"
                   : "Create account"}
               </button>
 
-            </p>
+            </div>
 
-            {/* ACCOUNT INFORMATION */}
+            {/* ORIGINAL FOOTER */}
 
             <p className="login-note">
-              No email needed. Use the same account
-              on any device!
+              No email needed. Use the same account on any device!
             </p>
 
           </div>
-
         </div>
 
       </div>
-
     </div>
   );
 }

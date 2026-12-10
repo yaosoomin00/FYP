@@ -2433,3 +2433,849 @@ button:focus-visible {
   line-height: 1.5;
   border-radius: 10px;
 }
+
+/* =========================================
+   MOTRIX - ACCESSIBLE GUEST LOGIN
+   ========================================= */
+
+.player-setup-overlay {
+  overflow-y: auto;
+}
+
+.guest-welcome-art {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  width: min(340px, 100%);
+  margin: 25px auto;
+}
+
+.guest-welcome-art span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  font-size: clamp(28px, 4vw, 48px);
+  background: #ffffff70;
+  border: 2px solid #ffffff90;
+  border-radius: 24px;
+}
+
+.guest-feature-tags {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.guest-feature-tags span {
+  padding: 9px 18px;
+  border-radius: 30px;
+  background: #ffffff80;
+  color: #68518e;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.guest-intro {
+  color: #756985;
+  margin: 8px 0 18px;
+  line-height: 1.5;
+}
+
+.guest-play-btn {
+  width: 100%;
+  min-height: 90px;
+  padding: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+
+  background: linear-gradient(
+    135deg,
+    #8065b4,
+    #685098
+  );
+
+  color: white;
+  border-radius: 20px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 5px 0 #4e397a;
+
+  cursor: pointer;
+}
+
+.guest-play-btn:hover {
+  background: #63488f;
+}
+
+.guest-play-btn:focus-visible {
+  outline: 4px solid #bba4eb;
+  outline-offset: 4px;
+}
+
+.guest-play-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  background: #ffffff30;
+  border-radius: 16px;
+  font-size: 23px;
+}
+
+.guest-play-copy {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  gap: 5px;
+}
+
+.guest-play-copy strong {
+  font-size: 18px;
+  letter-spacing: 0.5px;
+}
+
+.guest-play-copy small {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #f5eeff;
+}
+
+.guest-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0 16px;
+  color: #756985;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.guest-divider::before,
+.guest-divider::after {
+  content: "";
+  height: 1px;
+  background: #ded5eb;
+  flex: 1;
+}
+
+.login-card .auth-tabs button {
+  min-height: 48px;
+}
+
+.login-card .auth-tabs button.active {
+  background: #8065b4;
+  color: white;
+}
+
+.login-card input {
+  min-height: 52px;
+}
+
+.login-card .login-submit {
+  min-height: 54px;
+}
+
+.login-card .login-note {
+  font-size: 12px;
+  line-height: 1.6;
+  margin-top: 18px;
+}
+
+.guest-play-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* =========================================
+   LEADERBOARD NAVIGATION
+   ========================================= */
+
+.leaderboard-nav-btn,
+.leaderboard-back {
+  min-height: 48px;
+  padding: 12px 20px;
+  border-radius: 14px;
+  background: #ede5f8;
+  color: #60478c;
+  font-weight: 900;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.leaderboard-nav-btn:hover,
+.leaderboard-back:hover {
+  background: #dcd0f1;
+}
+
+.topbar {
+  height: auto;
+  min-height: 76px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.topbar-right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.topbar-right .logout-btn,
+.topbar-right .menu-sound-btn {
+  min-height: 44px;
+}
+
+/* =========================================
+   LEADERBOARD SCREEN
+   ========================================= */
+
+.leaderboard-screen {
+  min-height: 100dvh;
+  color: #392b54;
+
+  background:
+    radial-gradient(
+      ellipse at 10% 10%,
+      #e1eaff,
+      transparent 40%
+    ),
+    radial-gradient(
+      ellipse at 90% 20%,
+      #ffe4ef,
+      transparent 40%
+    ),
+    #f7f3fc;
+}
+
+.leaderboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 76px;
+  padding: 14px max(5vw, calc((100vw - 1120px) / 2));
+  background: #ffffffd9;
+  border-bottom: 1px solid #e6deef;
+}
+
+.leaderboard-content {
+  width: min(950px, calc(100% - 36px));
+  margin: auto;
+  padding: 30px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.leaderboard-hero {
+  padding: 28px 20px;
+  border-radius: 30px;
+  background: linear-gradient(
+    135deg,
+    #fffdf7,
+    #f3e9ff
+  );
+  text-align: center;
+  border: 2px solid white;
+  box-shadow: 0 10px 30px #6251810d;
+}
+
+.leaderboard-trophy {
+  display: block;
+  font-size: 55px;
+  margin-bottom: 12px;
+}
+
+.leaderboard-hero h1 {
+  font-family: Caroni, troika, sans-serif;
+  font-size: clamp(38px, 6vw, 65px);
+  color: #59417d;
+  margin: 8px 0;
+}
+
+.leaderboard-hero p {
+  color: #756985;
+  line-height: 1.6;
+  font-size: 14px;
+}
+
+/* FILTERS */
+
+.leaderboard-filters {
+  padding: 22px;
+  border-radius: 24px;
+  background: white;
+  border: 1px solid #e9e1f2;
+}
+
+.leaderboard-filters h3 {
+  font-size: 15px;
+  margin-bottom: 12px;
+  color: #66517f;
+}
+
+.leaderboard-games {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.leaderboard-games button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 64px;
+  padding: 12px;
+  border-radius: 15px;
+  border: 2px solid #ede6f5;
+  background: #faf7ff;
+  color: #655477;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.leaderboard-games button span {
+  font-size: 23px;
+}
+
+.leaderboard-levels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.leaderboard-levels button {
+  min-height: 54px;
+  border: 2px solid #ede6f5;
+  border-radius: 15px;
+  background: #faf7ff;
+  color: #655477;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.leaderboard-games button.selected,
+.leaderboard-levels button.selected {
+  background: #8065b4;
+  color: white;
+  border-color: #6c509f;
+}
+
+.leaderboard-games button:hover:not(.selected),
+.leaderboard-levels button:hover:not(.selected) {
+  background: #eae1f7;
+}
+
+/* PERSONAL RANK */
+
+.leaderboard-personal {
+  padding: 18px 22px;
+  border: 1px solid #ded4f0;
+  border-radius: 20px;
+  background: #eee7fa;
+}
+
+.leaderboard-personal strong {
+  color: #62458e;
+  font-size: 16px;
+}
+
+.leaderboard-personal p {
+  margin-top: 6px;
+  color: #6f6084;
+  line-height: 1.6;
+  font-size: 13px;
+}
+
+/* TOP THREE PODIUM */
+
+.leaderboard-podium {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 15px;
+  padding: 28px 15px 0;
+  border-radius: 25px;
+  background: #ffffffd9;
+  border: 1px solid #e9e1f2;
+}
+
+.podium-player {
+  width: min(200px, 31%);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.podium-medal {
+  font-size: 30px;
+}
+
+.podium-avatar {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: #e6d9f7;
+  color: #684b93;
+  font-size: 27px;
+  font-weight: 900;
+  border: 3px solid white;
+}
+
+.podium-1 .podium-avatar {
+  width: 82px;
+  height: 82px;
+  background: #f4dfa6;
+  color: #795b24;
+}
+
+.podium-2 .podium-avatar {
+  background: #dce5f2;
+  color: #526985;
+}
+
+.podium-3 .podium-avatar {
+  background: #f1d9c7;
+  color: #8b6146;
+}
+
+.podium-player strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: #58466f;
+  font-size: 15px;
+}
+
+.podium-player small {
+  color: #756985;
+  font-size: 13px;
+}
+
+.podium-base {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  border-radius: 16px 16px 0 0;
+  color: #5b476b;
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.podium-1 .podium-base {
+  height: 95px;
+  background: #f1dca4;
+}
+
+.podium-2 .podium-base {
+  height: 70px;
+  background: #dce5f2;
+}
+
+.podium-3 .podium-base {
+  height: 50px;
+  background: #efd6c4;
+}
+
+/* RANKING TABLE */
+
+.leaderboard-table {
+  background: white;
+  padding: 16px 22px;
+  border: 1px solid #e9e1f2;
+  border-radius: 24px;
+}
+
+.leaderboard-table-head,
+.leaderboard-row {
+  display: grid;
+  grid-template-columns: 65px minmax(0, 1fr) 100px;
+  align-items: center;
+  gap: 12px;
+}
+
+.leaderboard-table-head {
+  color: #81738f;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  padding: 12px 8px;
+}
+
+.leaderboard-table-head span:last-child {
+  text-align: right;
+}
+
+.leaderboard-row {
+  min-height: 68px;
+  padding: 12px 8px;
+  border-top: 1px solid #eee8f4;
+  color: #655477;
+}
+
+.leaderboard-row.my-ranking {
+  background: #f0e9fb;
+  border-radius: 12px;
+}
+
+.ranking-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 800;
+}
+
+.ranking-avatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #e8def6;
+  color: #71549d;
+}
+
+.ranking-score {
+  text-align: right;
+  color: #7654a8;
+  font-size: 18px;
+}
+
+.leaderboard-empty {
+  padding: 40px 20px;
+  border-radius: 24px;
+  background: white;
+  text-align: center;
+  color: #756985;
+  line-height: 1.7;
+}
+
+.leaderboard-empty span {
+  font-size: 45px;
+}
+
+.leaderboard-empty h2 {
+  color: #68518e;
+  margin: 10px 0;
+}
+
+.leaderboard-footer {
+  text-align: center;
+  color: #756985;
+  font-size: 13px;
+  padding: 15px;
+}
+
+/* =========================================
+   RESPONSIVE DESIGN
+   ========================================= */
+
+@media (max-width: 700px) {
+  .topbar {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .topbar-right {
+    justify-content: center;
+    border-radius: 18px;
+  }
+
+  .leaderboard-games {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .leaderboard-content {
+    width: calc(100% - 24px);
+    padding-top: 16px;
+    gap: 14px;
+  }
+
+  .leaderboard-filters {
+    padding: 15px;
+  }
+
+  .leaderboard-table {
+    padding: 12px;
+  }
+
+  .leaderboard-table-head,
+  .leaderboard-row {
+    grid-template-columns:
+      40px minmax(0, 1fr) 80px;
+    gap: 8px;
+  }
+
+  .podium-avatar {
+    width: 48px;
+    height: 48px;
+  }
+
+  .podium-1 .podium-avatar {
+    width: 64px;
+    height: 64px;
+  }
+
+  .guest-play-btn {
+    min-height: 85px;
+  }
+}
+
+@media (max-height: 850px) {
+  .player-setup-overlay {
+    align-items: safe center;
+  }
+
+  .login-layout {
+    max-height: none;
+  }
+}
+
+/* REDUCED MOTION ACCESSIBILITY */
+
+@media (prefers-reduced-motion: reduce) {
+  .guest-play-btn,
+  .leaderboard-screen *,
+  .leaderboard-nav-btn {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* GUEST LOGIN BUTTON */
+
+.guest-play-btn {
+  width: 100%;
+  min-height: 56px;
+  padding: 14px 20px;
+
+  background: #f1edfc;
+  color: #7058c7;
+
+  border: 2px solid #e0d8f5;
+  border-radius: 16px;
+  box-shadow: none;
+
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.guest-play-btn:hover {
+  background: #e5ddf8;
+  color: #5941ae;
+}
+
+.guest-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+  color: #817994;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.guest-divider::before,
+.guest-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #e4dcef;
+}
+
+.guest-play-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* =========================================
+   MOTRIX - FINAL LOGIN DESIGN
+   ========================================= */
+
+.login-card {
+  padding: 32px 40px;
+}
+
+.login-card .section-kicker {
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.login-card h2 {
+  text-align: center;
+  margin: 0 0 12px;
+}
+
+.login-card .login-description {
+  text-align: center;
+  color: #817994;
+  font-size: 14px;
+  line-height: 1.5;
+  margin-bottom: 22px;
+}
+
+/* ORIGINAL AUTH TABS */
+
+.login-card .auth-tabs {
+  margin-bottom: 20px;
+}
+
+.login-card .auth-tabs button.active {
+  background: #8068dc;
+  color: white;
+}
+
+/* LOGIN BUTTON */
+
+.login-card .login-submit {
+  margin-top: 22px;
+  min-height: 56px;
+}
+
+/* SIMPLE DIVIDER */
+
+.login-card .guest-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+
+  color: #817994;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.login-card .guest-divider::before,
+.login-card .guest-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #e4dcef;
+}
+
+/* GUEST BUTTON */
+
+.login-card .guest-play-btn {
+  width: 100%;
+  min-height: 54px;
+  padding: 14px 20px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background: #f1edfc;
+  color: #7058c7;
+
+  border: 2px solid #e0d8f5;
+  border-radius: 16px;
+  box-shadow: none;
+
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.login-card .guest-play-btn:hover {
+  background: #e5ddf8;
+  color: #5941ae;
+  transform: none;
+}
+
+/* ACCOUNT SWITCH */
+
+.login-card .auth-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  margin-top: 18px;
+  font-size: 13px;
+  color: #817994;
+}
+
+.login-card .auth-switch button {
+  background: transparent;
+  color: #7058c7;
+  font-weight: 800;
+  min-height: 44px;
+  padding: 8px;
+}
+
+.login-card .login-note {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 11px;
+  color: #91899f;
+  line-height: 1.5;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 600px) {
+  .login-card {
+    padding: 24px;
+  }
+}
+
+/* =========================================
+   MOTRIX - GUEST LOGIN BUTTON ONLY
+   ========================================= */
+
+.login-card .motrix-guest-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 100%;
+  min-height: 54px;
+  margin-top: 14px;
+  padding: 14px 20px;
+
+  background: #f1edfc;
+  color: #7058c7;
+
+  border: 2px solid #e0d8f5;
+  border-radius: 15px;
+
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+
+  cursor: pointer;
+  box-shadow: none;
+  transition: background 0.2s ease;
+}
+
+.login-card .motrix-guest-button:hover:not(:disabled) {
+  background: #e5ddf8;
+}
+
+.login-card .motrix-guest-button:focus-visible {
+  outline: 3px solid #8068dc;
+  outline-offset: 3px;
+}
+
+.login-card .motrix-guest-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}

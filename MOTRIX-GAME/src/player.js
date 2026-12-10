@@ -3,6 +3,7 @@ import { auth, db } from "./firebase";
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  signInAnonymously,
   EmailAuthProvider,
   linkWithCredential,
   signOut
@@ -17,7 +18,8 @@ import {
   serverTimestamp,
   getDocs,
   query,
-  where
+  where,
+  onSnapshot
 } from "firebase/firestore";
 
 // ==========================================
@@ -27,19 +29,26 @@ import {
 function validateUsername(username) {
   const cleanUsername = username.trim();
 
-  if (cleanUsername.length < 3 || cleanUsername.length > 16) {
-    throw new Error("Username must be 3–16 characters long.");
+  if (
+    cleanUsername.length < 3 ||
+    cleanUsername.length > 16
+  ) {
+    throw new Error(
+      "Username must be 3–16 characters long."
+    );
   }
 
   if (!/^[a-zA-Z0-9_]+$/.test(cleanUsername)) {
-    throw new Error("Use only letters, numbers and underscores.");
+    throw new Error(
+      "Use only letters, numbers and underscores."
+    );
   }
 
   return cleanUsername;
 }
 
 // ==========================================
-// CONVERT USERNAME TO INTERNAL EMAIL
+// GENERATE INTERNAL EMAIL
 // ==========================================
 
 function getPlayerEmail(username) {
@@ -47,7 +56,7 @@ function getPlayerEmail(username) {
 }
 
 // ==========================================
-// CREATE OR LOAD PLAYER PROFILE
+// GET PLAYER PROFILE
 // ==========================================
 
 async function getPlayerProfile(user, username) {
@@ -57,13 +66,14 @@ async function getPlayerProfile(user, username) {
   if (playerSnap.exists()) {
     return {
       uid: user.uid,
-      username: playerSnap.data().username
+      username: playerSnap.data().username,
+      isGuest: user.isAnonymous
     };
   }
 
   const playerData = {
     uid: user.uid,
-    username: username,
+    username,
     usernameLower: username.toLowerCase(),
     createdAt: serverTimestamp()
   };
@@ -72,19 +82,50 @@ async function getPlayerProfile(user, username) {
 
   return {
     uid: user.uid,
-    username: username
+    username,
+    isGuest: user.isAnonymous
   };
 }
 
 // ==========================================
-// REGISTER NEW PLAYER
+// ANONYMOUS GUEST LOGIN
 // ==========================================
 
-export async function registerPlayer(username, password) {
+export async function loginAsGuest() {
+  await auth.authStateReady();
+
+  let user = auth.currentUser;
+
+  if (!user || !user.isAnonymous) {
+    if (user) {
+      await signOut(auth);
+    }
+
+    const result = await signInAnonymously(auth);
+
+    user = result.user;
+  }
+
+  const username =
+    "Guest_" + user.uid.slice(0, 8);
+
+  return await getPlayerProfile(user, username);
+}
+
+// ==========================================
+// REGISTER PLAYER
+// ==========================================
+
+export async function registerPlayer(
+  username,
+  password
+) {
   const cleanUsername = validateUsername(username);
 
   if (password.length < 8) {
-    throw new Error("Password must contain at least 8 characters.");
+    throw new Error(
+      "Password must contain at least 8 characters."
+    );
   }
 
   const email = getPlayerEmail(cleanUsername);
@@ -94,9 +135,6 @@ export async function registerPlayer(username, password) {
   let result;
 
   const currentUser = auth.currentUser;
-
-  // Upgrade an existing anonymous account
-  // only if its saved username matches.
 
   if (currentUser?.isAnonymous) {
     const oldProfile = await getDoc(
@@ -109,10 +147,8 @@ export async function registerPlayer(username, password) {
         cleanUsername.toLowerCase();
 
     if (sameUsername) {
-      const credential = EmailAuthProvider.credential(
-        email,
-        password
-      );
+      const credential =
+        EmailAuthProvider.credential(email, password);
 
       result = await linkWithCredential(
         currentUser,
@@ -146,11 +182,15 @@ export async function registerPlayer(username, password) {
 }
 
 // ==========================================
-// LOGIN EXISTING PLAYER
+// REGISTERED PLAYER LOGIN
 // ==========================================
 
-export async function loginPlayer(username, password) {
+export async function loginPlayer(
+  username,
+  password
+) {
   const cleanUsername = validateUsername(username);
+
   const email = getPlayerEmail(cleanUsername);
 
   const result = await signInWithEmailAndPassword(
@@ -166,7 +206,7 @@ export async function loginPlayer(username, password) {
 }
 
 // ==========================================
-// RESTORE EXISTING LOGIN SESSION
+// RESTORE PLAYER SESSION
 // ==========================================
 
 export async function restorePlayer() {
@@ -174,8 +214,13 @@ export async function restorePlayer() {
 
   const user = auth.currentUser;
 
-  if (!user || user.isAnonymous) {
-    return null;
+  if (!user) return null;
+
+  if (user.isAnonymous) {
+    return await getPlayerProfile(
+      user,
+      "Guest_" + user.uid.slice(0, 8)
+    );
   }
 
   if (!user.email?.endsWith("@motrix.invalid")) {
@@ -188,14 +233,26 @@ export async function restorePlayer() {
 }
 
 // ==========================================
-// GET PLAYER PERSONAL BEST SCORES
+// PERSONAL BEST SCORES
 // ==========================================
 
 export async function getPlayerBestScores(playerID) {
   if (!playerID) return {};
 
+  await auth.authStateReady();
+
+  const currentUser = auth.currentUser;
+
+  if (!currentUser || currentUser.uid !== playerID) {
+    throw new Error("Invalid player session.");
+  }
+
+  const collectionName = currentUser.isAnonymous
+    ? "guestScores"
+    : "scores";
+
   const scoreQuery = query(
-    collection(db, "scores"),
+    collection(db, collectionName),
     where("playerID", "==", playerID)
   );
 
@@ -206,7 +263,9 @@ export async function getPlayerBestScores(playerID) {
   snapshot.forEach((document) => {
     const data = document.data();
 
-    const key = `${data.gameID}_${data.difficulty}`;
+    const key =
+      `${data.gameID}_${data.difficulty}`;
+
     const score = Number(data.score) || 0;
 
     bestScores[key] = Math.max(
@@ -219,7 +278,7 @@ export async function getPlayerBestScores(playerID) {
 }
 
 // ==========================================
-// SAVE EVERY COMPLETED GAME SCORE
+// SAVE PLAYER SCORE
 // ==========================================
 
 export async function savePlayerScore(
@@ -236,7 +295,6 @@ export async function savePlayerScore(
 
   if (
     !currentUser ||
-    currentUser.isAnonymous ||
     currentUser.uid !== player.uid
   ) {
     throw new Error(
@@ -252,37 +310,128 @@ export async function savePlayerScore(
     throw new Error("Game result is missing.");
   }
 
+  const collectionName = currentUser.isAnonymous
+    ? "guestScores"
+    : "scores";
+
   const scoreData = {
     playerID: player.uid,
-    username: player.username || "Player",
-
+    username: player.username,
     game: game.name,
     gameID: game.id,
     difficulty: difficulty || "medium",
 
-    score: Number(result.score) || 0,
-    accuracy: Number(result.acc) || 0,
-    maxCombo: Number(result.maxCombo) || 0,
+    score: Math.max(
+      0,
+      Number(result.score) || 0
+    ),
 
-    stars: Number(result.stars) || 0,
+    accuracy: Math.max(
+      0,
+      Math.min(100, Number(result.acc) || 0)
+    ),
+
+    maxCombo: Math.max(
+      0,
+      Number(result.maxCombo) || 0
+    ),
+
+    stars: Math.max(
+      0,
+      Math.min(
+        3,
+        Math.round(Number(result.stars) || 0)
+      )
+    ),
 
     createdAt: serverTimestamp()
   };
 
   const scoreRef = await addDoc(
-    collection(db, "scores"),
+    collection(db, collectionName),
     scoreData
   );
 
   console.log("MOTRIX SCORE SAVED SUCCESSFULLY!");
-  console.log("Firebase document ID:", scoreRef.id);
-  console.log("Saved score:", scoreData);
+  console.log("Collection:", collectionName);
+  console.log("Document ID:", scoreRef.id);
 
   return scoreRef.id;
 }
 
 // ==========================================
-// LOGOUT PLAYER
+// LIVE GLOBAL LEADERBOARD
+// ==========================================
+
+export function subscribeLeaderboard(
+  gameID,
+  difficulty,
+  onUpdate,
+  onError
+) {
+  const leaderboardQuery = query(
+    collection(db, "scores"),
+    where("gameID", "==", gameID),
+    where("difficulty", "==", difficulty)
+  );
+
+  return onSnapshot(
+    leaderboardQuery,
+
+    (snapshot) => {
+      const bestPlayers = new Map();
+
+      snapshot.forEach((document) => {
+        const data = document.data();
+
+        if (!data.playerID || !data.username) {
+          return;
+        }
+
+        const score = Number(data.score) || 0;
+
+        const previous = bestPlayers.get(
+          data.playerID
+        );
+
+        if (!previous || score > previous.score) {
+          bestPlayers.set(data.playerID, {
+            playerID: data.playerID,
+            username: data.username,
+            score
+          });
+        }
+      });
+
+      const rankings = Array.from(
+        bestPlayers.values()
+      ).sort(
+        (a, b) =>
+          b.score - a.score ||
+          a.username.localeCompare(b.username)
+      );
+
+      onUpdate(
+        rankings.map((player, index) => ({
+          ...player,
+
+          rank:
+            index > 0 &&
+            player.score === rankings[index - 1].score
+              ? rankings.findIndex(
+                  item => item.score === player.score
+                ) + 1
+              : index + 1
+        }))
+      );
+    },
+
+    onError
+  );
+}
+
+// ==========================================
+// LOGOUT
 // ==========================================
 
 export async function logoutPlayer() {

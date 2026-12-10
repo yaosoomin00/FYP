@@ -19,7 +19,7 @@ import {
 } from './player'
 
 import PlayerSetup from './PlayerSetup'
-
+import Leaderboard from './Leaderboard'
 import fish from './games/fish'
 import space from './games/space'
 import math from './games/math'
@@ -597,11 +597,18 @@ useEffect(() => {
             </div>
 
             <div className="topbar-right">
+            <button
+              className="leaderboard-nav-btn"
+              onClick={() => setScreen('leaderboard')}
+            >
+              🏆 LEADERBOARD
+            </button>
+
               <span className="online-dot" />
               <span>PLAY • LEARN • EXPLORE</span>
 
               <span className="player-name">
-                👤 {player.username || 'Player'}
+              👤 {player.isGuest ? 'Guest' : player.username}
               </span>
 
 <button
@@ -785,6 +792,17 @@ useEffect(() => {
           </div>
         </section>
       )}
+
+{/* GLOBAL LEADERBOARD SCREEN */}
+
+{screen === 'leaderboard' && player && (
+  <Leaderboard
+    games={GAMES}
+    levels={LEVELS}
+    player={player}
+    onBack={() => setScreen('menu')}
+  />
+)}
 
       {/* PLAY SCREEN */}
 
