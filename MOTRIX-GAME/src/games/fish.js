@@ -11,10 +11,15 @@ import {
 // ==========================================
 
 const FOOD = [
-  '120,255,180',
-  '255,226,110',
-  '255,150,200'
+  '175,205,220',
+  '65,165,220',
+  '240,145,105'
 ]
+
+const FOOD_POINTS = [3, 4, 5]
+
+const JELLY_PENALTY = 5
+const PEARL_POINTS = 10
 
 // ==========================================
 // DRAWING UTILITIES
@@ -1235,114 +1240,816 @@ function drawKingdom(t) {
 // PREMIUM GOLDEN PLAYER FISH
 // ==========================================
 
+// ==========================================
+// REALISTIC CUTE FANCY GOLDFISH
+// ==========================================
+
 function drawFish(x, y, r, face, t) {
   X.save()
 
   X.translate(x, y)
-  X.scale(face, 1)
+  X.scale(face * r, r)
 
-  glow(
-    0, 0,
-    r * 2,
-    '255,210,140',
-    0.16
+  const wave = Math.sin(t * 9)
+
+  const fin = gradient(
+    -1.8, -1, -0.3, 1,
+    [
+      '#FFF3D8',
+      '#FFBD91',
+      '#E77979CC',
+      '#F9D3BD99'
+    ]
   )
 
-  // Animated golden tail
+  const stroke = (colour, width, draw) => {
+    X.beginPath()
+    draw()
+    X.strokeStyle = colour
+    X.lineWidth = width
+    X.lineCap = 'round'
+    X.stroke()
+  }
+
+  // ========================================
+  // BEAUTIFUL FLOWING BUTTERFLY TAIL
+  // ========================================
 
   X.save()
 
-  X.translate(-r * 1.05, 0)
-  X.rotate(Math.sin(t * 12) * 0.35)
+  X.translate(-0.94, 0)
+  X.rotate(wave * 0.19)
 
-  path(
-    gradient(-r, -r, 0, r, [
-      '#F28C75',
-      '#FFC16F',
-      '#FFE0A1'
-    ]),
-    () => {
+  for (const d of [-1, 1]) {
+    X.save()
+    X.scale(1, d)
+
+    path(fin, () => {
+      X.moveTo(0.08, 0)
+
+      X.bezierCurveTo(
+        -0.45, -0.18,
+        -0.78, -1.18,
+        -1.25, -1.03
+      )
+
+      X.bezierCurveTo(
+        -1.48, -0.84,
+        -1.12, -0.64,
+        -1.43, -0.48
+      )
+
+      X.bezierCurveTo(
+        -1.57, -0.22,
+        -0.92, -0.04,
+        -1.16, 0.12
+      )
+
+      X.quadraticCurveTo(
+        -0.46, 0.23,
+        0.08, 0
+      )
+    })
+
+    // Fine translucent tail details
+
+    for (let i = 0; i < 9; i++) {
+      const p = i / 8
+
+      stroke(
+        'rgba(153,65,68,0.28)',
+        0.018,
+        () => {
+          X.moveTo(0, 0)
+
+          X.quadraticCurveTo(
+            -0.53,
+            -0.12 - p * 0.33,
+            -1.2 - Math.sin(p * Math.PI) * 0.16,
+            0.05 - p * 1.02
+          )
+        }
+      )
+    }
+
+    // Soft reflective tail edge
+
+    stroke('#FFF0D7AA', 0.025, () => {
       X.moveTo(0, 0)
 
       X.bezierCurveTo(
-        -r * 0.4, -r * 0.4,
-        -r, -r,
-        -r, -r * 0.8
+        -0.45, -0.18,
+        -0.78, -1.18,
+        -1.25, -1.03
+      )
+    })
+
+    X.restore()
+  }
+
+  X.restore()
+
+  // ========================================
+  // ELEGANT DORSAL FIN
+  // ========================================
+
+  path(fin, () => {
+    X.moveTo(-0.82, -0.45)
+
+    X.bezierCurveTo(
+      -0.65, -1.18,
+      -0.05, -1.34,
+      0.35, -0.65
+    )
+
+    X.quadraticCurveTo(
+      -0.25, -0.83,
+      -0.82, -0.45
+    )
+  })
+
+  // Natural fin rays
+
+  for (let i = 0; i < 7; i++) {
+    stroke('#B86D634D', 0.018, () => {
+      X.moveTo(
+        -0.72 + i * 0.13,
+        -0.54
       )
 
-      X.quadraticCurveTo(
-        -r * 0.6, 0,
-        -r, r * 0.8
+      X.lineTo(
+        -0.58 + i * 0.12,
+        -0.94 - Math.sin(i / 6 * Math.PI) * 0.13
+      )
+    })
+  }
+
+  // ========================================
+  // LOWER FIN
+  // ========================================
+
+  path(fin, () => {
+    X.moveTo(-0.63, 0.55)
+
+    X.quadraticCurveTo(
+      -0.66, 1.12,
+      -0.12, 0.95
+    )
+
+    X.quadraticCurveTo(
+      0.12, 0.81,
+      0.22, 0.58
+    )
+  })
+
+  // ========================================
+  // NATURAL ROUNDED FISH BODY
+  // ========================================
+
+  function bodyShape() {
+    X.beginPath()
+
+    X.moveTo(-1.13, 0)
+
+    X.bezierCurveTo(
+      -0.82, -0.63,
+      -0.22, -0.96,
+      0.49, -0.76
+    )
+
+    X.bezierCurveTo(
+      0.94, -0.65,
+      1.23, -0.31,
+      1.24, 0.06
+    )
+
+    X.bezierCurveTo(
+      1.26, 0.48,
+      0.72, 0.82,
+      0.15, 0.79
+    )
+
+    X.bezierCurveTo(
+      -0.45, 0.78,
+      -0.87, 0.42,
+      -1.13, 0
+    )
+
+    X.closePath()
+  }
+
+  // Realistic golden peach skin
+
+  const skin = X.createRadialGradient(
+    0.15, -0.48, 0.04,
+    0, 0, 1.4
+  )
+
+  skin.addColorStop(0, '#FFF4D8')
+  skin.addColorStop(0.32, '#FFD39B')
+  skin.addColorStop(0.66, '#F4A16E')
+  skin.addColorStop(1, '#B94F45')
+
+  bodyShape()
+
+  X.fillStyle = skin
+  X.fill()
+
+  // ========================================
+  // SOFT PEARLESCENT BELLY
+  // ========================================
+
+  X.save()
+
+  bodyShape()
+  X.clip()
+
+  const belly = X.createRadialGradient(
+    0.22, 0.55, 0.02,
+    0.22, 0.55, 0.83
+  )
+
+  belly.addColorStop(0, '#FFF6DEEE')
+  belly.addColorStop(1, '#FFF6DE00')
+
+  X.fillStyle = belly
+
+  X.fillRect(
+    -1.3,
+    -1,
+    2.7,
+    2
+  )
+
+  // ========================================
+  // REALISTIC IRIDESCENT FISH SCALES
+  // ========================================
+
+  for (let row = 0; row < 9; row++) {
+    for (let col = 0; col < 9; col++) {
+
+      const sx =
+        -1.02 +
+        col * 0.17 +
+        (row % 2) * 0.085
+
+      const sy =
+        -0.72 +
+        row * 0.18
+
+      const a =
+        0.12 +
+        0.12 * rand(row * 19 + col)
+
+      // Scale shadow
+
+      stroke(
+        `rgba(157,75,48,${a})`,
+        0.014,
+        () => {
+          X.arc(
+            sx,
+            sy,
+            0.115,
+            -1.2,
+            1.2
+          )
+        }
       )
 
-      X.quadraticCurveTo(
-        -r * 0.5, r * 0.45,
-        0, 0
+      // Scale reflection
+
+      stroke(
+        `rgba(255,248,220,${a + 0.12})`,
+        0.018,
+        () => {
+          X.arc(
+            sx - 0.018,
+            sy - 0.012,
+            0.105,
+            -1.1,
+            0.35
+          )
+        }
       )
     }
+  }
+
+  X.restore()
+
+  // ========================================
+  // NATURAL GILL COVER
+  // ========================================
+
+  stroke('#AD604B88', 0.025, () => {
+    X.moveTo(0.35, -0.52)
+
+    X.bezierCurveTo(
+      0.1, -0.25,
+      0.12, 0.32,
+      0.43, 0.49
+    )
+  })
+
+  // ========================================
+  // ANIMATED PECTORAL FIN
+  // ========================================
+
+  X.save()
+
+  X.translate(0.19, 0.18)
+
+  X.rotate(
+    Math.sin(t * 11) * 0.19
+  )
+
+  const sideFin = gradient(
+    0, 0,
+    -0.65, 0.6,
+    [
+      '#F7AE78',
+      '#FFD8ADDD',
+      '#E78778AA'
+    ]
+  )
+
+  path(sideFin, () => {
+    X.moveTo(0, 0)
+
+    X.bezierCurveTo(
+      -0.42, -0.16,
+      -0.84, 0.32,
+      -0.66, 0.54
+    )
+
+    X.bezierCurveTo(
+      -0.44, 0.67,
+      -0.1, 0.28,
+      0, 0
+    )
+  })
+
+  // Fine side fin details
+
+  for (let i = 0; i < 5; i++) {
+    stroke('#FFF2D599', 0.015, () => {
+      X.moveTo(0, 0)
+
+      X.quadraticCurveTo(
+        -0.3, 0.08,
+        -0.63 + i * 0.065,
+        0.46 + i * 0.02
+      )
+    })
+  }
+
+  X.restore()
+
+  // ========================================
+  // BEAUTIFUL GLOSSY FISH EYE
+  // ========================================
+
+  const eye = X.createRadialGradient(
+    0.72, -0.33, 0.02,
+    0.79, -0.24, 0.27
+  )
+
+  eye.addColorStop(0, '#FFF9E7')
+  eye.addColorStop(0.65, '#E4C6A1')
+  eye.addColorStop(1, '#9E5B49')
+
+  ellipse(
+    0.78,
+    -0.24,
+    0.255,
+    0.28,
+    eye
+  )
+
+  // Natural golden brown iris
+
+  const iris = X.createRadialGradient(
+    0.83, -0.29, 0.01,
+    0.84, -0.23, 0.19
+  )
+
+  iris.addColorStop(0, '#C69B62')
+  iris.addColorStop(0.6, '#80513A')
+  iris.addColorStop(1, '#392B32')
+
+  circle(
+    0.84,
+    -0.23,
+    0.19,
+    iris
+  )
+
+  // Dark pupil
+
+  circle(
+    0.86,
+    -0.23,
+    0.135,
+    '#171C29'
+  )
+
+  // Natural eye reflections
+
+  ellipse(
+    0.79,
+    -0.32,
+    0.065,
+    0.075,
+    '#FFFFFF'
+  )
+
+  circle(
+    0.92,
+    -0.16,
+    0.027,
+    '#FFFFFFBB'
+  )
+
+  // ========================================
+  // SOFT PEACH CHEEK
+  // ========================================
+
+  ellipse(
+    0.88,
+    0.17,
+    0.15,
+    0.085,
+    '#F18C7955'
+  )
+
+  // ========================================
+  // SMALL NATURAL FISH MOUTH
+  // ========================================
+
+  stroke('#A85B4C', 0.032, () => {
+    X.moveTo(1.23, 0.1)
+
+    X.quadraticCurveTo(
+      1.13, 0.19,
+      1.04, 0.13
+    )
+  })
+
+  stroke('#FFE4C7', 0.025, () => {
+    X.moveTo(1.22, 0.075)
+
+    X.lineTo(
+      1.16,
+      0.08
+    )
+  })
+
+  X.restore()
+}
+// ==========================================
+// MAGICAL JELLYFISH
+// ==========================================
+
+function jelly(x, y, r, t) {
+  X.save()
+  X.translate(x, y)
+
+  const pulse = 1 + Math.sin(t * 3) * 0.07
+
+  X.scale(pulse, 1 / pulse)
+
+  // Long venomous tentacles
+
+  for (let i = 0; i < 11; i++) {
+    const offset = (i - 5) * r * 0.16
+
+    const length =
+      r * (2.1 + Math.sin(i * 2.3) * 0.4)
+
+    const tentacle = X.createLinearGradient(
+      0, 0, 0, length
+    )
+
+    tentacle.addColorStop(0, '#C83B72DD')
+    tentacle.addColorStop(0.4, '#8E285ECC')
+    tentacle.addColorStop(0.8, '#DC7399AA')
+    tentacle.addColorStop(1, '#E5A6CA44')
+
+    X.strokeStyle = tentacle
+    X.lineWidth = i % 3 === 0 ? 2.8 : 1.4
+    X.lineCap = 'round'
+
+    X.beginPath()
+    X.moveTo(offset, 0)
+
+    for (let j = 1; j <= 32; j++) {
+      const p = j / 32
+
+      const sway =
+        Math.sin(t * 3.2 + p * 8 + i * 0.7) *
+        r * 0.22 * p
+
+      X.lineTo(
+        offset + sway,
+        length * p
+      )
+    }
+
+    X.stroke()
+  }
+
+  // Thick oral arms
+
+  for (let i = -1; i <= 1; i++) {
+    path(
+      gradient(0, 0, 0, r * 1.5, [
+        '#F2A4BDCC',
+        '#AC416EAA',
+        '#7D295B33'
+      ]),
+      () => {
+        X.moveTo(i * r * 0.25 - 4, 0)
+
+        for (let j = 0; j <= 20; j++) {
+          const p = j / 20
+
+          X.lineTo(
+            i * r * 0.25 +
+            Math.sin(t * 3 + p * 12 + i) * 5 -
+            4 * (1 - p),
+            p * r * 1.5
+          )
+        }
+
+        for (let j = 20; j >= 0; j--) {
+          const p = j / 20
+
+          X.lineTo(
+            i * r * 0.25 +
+            Math.sin(t * 3 + p * 12 + i) * 5 +
+            4 * (1 - p),
+            p * r * 1.5
+          )
+        }
+      }
+    )
+  }
+
+  // Translucent jellyfish bell
+
+  const bell = X.createRadialGradient(
+    -r * 0.3,
+    -r * 0.65,
+    1,
+    0,
+    -r * 0.2,
+    r * 1.3
+  )
+
+  bell.addColorStop(0, '#FFD5E3DD')
+  bell.addColorStop(0.3, '#D875A9CC')
+  bell.addColorStop(0.7, '#963C78DD')
+  bell.addColorStop(1, '#572B64EE')
+
+  path(bell, () => {
+    X.moveTo(-r, 0)
+
+    X.bezierCurveTo(
+      -r * 1.05, -r * 1.35,
+      r * 1.05, -r * 1.35,
+      r, 0
+    )
+
+    X.quadraticCurveTo(
+      0, r * 0.3,
+      -r, 0
+    )
+  })
+
+  // Internal radial canals
+
+  X.save()
+
+  X.strokeStyle = '#F8BCD777'
+  X.lineWidth = 1.1
+
+  for (let i = -4; i <= 4; i++) {
+    X.beginPath()
+    X.moveTo(0, -r * 0.78)
+
+    X.quadraticCurveTo(
+      i * r * 0.12,
+      -r * 0.4,
+      i * r * 0.21,
+      0
+    )
+
+    X.stroke()
+  }
+
+  X.restore()
+
+  // Visible internal organs
+
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2
+
+    ellipse(
+      Math.cos(a) * r * 0.22,
+      -r * 0.35 + Math.sin(a) * r * 0.15,
+      r * 0.17,
+      r * 0.1,
+      '#922C6299'
+    )
+  }
+
+  // Bell rim
+
+  ellipse(
+    0, 0,
+    r * 0.96,
+    r * 0.13,
+    '#E8A3C477'
+  )
+
+  // Natural surface reflection
+
+  ellipse(
+    -r * 0.3,
+    -r * 0.65,
+    r * 0.36,
+    r * 0.09,
+    '#FFFFFF77'
   )
 
   X.restore()
 
-  // Upper fin
+  // Clear danger warning
 
-  path('#FFD48B', () => {
-    X.moveTo(-r * 0.6, -r * 0.6)
+  X.save()
+
+  X.font = 'bold 11px Arial'
+  X.textAlign = 'center'
+  X.textBaseline = 'middle'
+
+  rounded(
+    x - 34,
+    y - r - 22,
+    68,
+    18,
+    5,
+    '#8D203D'
+  )
+
+  X.fillStyle = '#FFFFFF'
+  X.fillText(
+    'DANGER',
+    x,
+    y - r - 13
+  )
+
+  X.restore()
+}
+
+// ==========================================
+// GLOWING FOOD COLLECTIBLES
+// ==========================================
+
+// ==========================================
+// REALISTIC SMALL SWIMMING FISH
+// ==========================================
+
+function drawSmallFish(o, t, type) {
+  const r = o.r * 0.8
+
+  const palettes = [
+    [
+      '#39586D',
+      '#8EAEBE',
+      '#D9E6EB',
+      '#F5F8FA'
+    ],
+    [
+      '#174F83',
+      '#318DBA',
+      '#73C9E3',
+      '#D6F3F7'
+    ]
+  ]
+
+  const c = palettes[type % 2]
+
+  X.save()
+
+  X.translate(o.x, o.y)
+
+  // Face swimming direction
+
+  X.scale(
+    o.dir || (o.vx < 0 ? -1 : 1),
+    1
+  )
+
+  X.rotate(Math.sin(o.ph) * 0.08)
+
+  // Forked swimming tail
+
+  X.save()
+
+  X.translate(-r * 0.95, 0)
+
+  X.rotate(
+    Math.sin(t * 15 + o.ph) * 0.35
+  )
+
+  path(
+    gradient(-r, -r, 0, r, [
+      c[0], c[1], c[2]
+    ]),
+    () => {
+      X.moveTo(0, 0)
+
+      X.lineTo(
+        -r * 0.8,
+        -r * 0.65
+      )
+
+      X.quadraticCurveTo(
+        -r * 0.45, 0,
+        -r * 0.8, r * 0.65
+      )
+
+      X.lineTo(0, 0)
+    }
+  )
+
+  // Tail fin rays
+
+  X.strokeStyle = '#FFFFFF44'
+  X.lineWidth = 0.8
+
+  for (let i = -2; i <= 2; i++) {
+    X.beginPath()
+    X.moveTo(0, 0)
+
+    X.lineTo(
+      -r * 0.68,
+      i * r * 0.23
+    )
+
+    X.stroke()
+  }
+
+  X.restore()
+
+  // Dorsal fin
+
+  path(c[0] + 'CC', () => {
+    X.moveTo(-r * 0.65, -r * 0.25)
 
     X.quadraticCurveTo(
-      -r * 0.1,
-      -r * 1.65,
-      r * 0.45,
-      -r * 0.75
+      -r * 0.3,
+      -r * 0.95,
+      r * 0.35,
+      -r * 0.38
     )
   })
 
   // Lower fin
 
-  path('#F4A567', () => {
-    X.moveTo(-r * 0.5, r * 0.6)
+  path(c[1] + 'AA', () => {
+    X.moveTo(-r * 0.45, r * 0.3)
 
     X.quadraticCurveTo(
       -r * 0.1,
-      r * 1.35,
-      r * 0.4,
-      r * 0.65
+      r * 0.8,
+      r * 0.3,
+      r * 0.35
     )
   })
 
-  // Glossy golden body
+  // Streamlined fish body
 
-  const body = X.createRadialGradient(
-    -r * 0.3,
-    -r * 0.5,
-    r * 0.1,
-    0, 0,
-    r * 1.4
+  path(
+    gradient(0, -r, 0, r, c),
+    () => {
+      X.moveTo(-r * 1.15, 0)
+
+      X.bezierCurveTo(
+        -r * 0.7, -r * 0.65,
+        r * 0.65, -r * 0.65,
+        r * 1.15, 0
+      )
+
+      X.bezierCurveTo(
+        r * 0.65, r * 0.65,
+        -r * 0.7, r * 0.65,
+        -r * 1.15, 0
+      )
+    }
   )
 
-  body.addColorStop(0, '#FFF2C2')
-  body.addColorStop(0.35, '#FFDA85')
-  body.addColorStop(0.7, '#FFB367')
-  body.addColorStop(1, '#E97849')
-
-  ellipse(
-    0, 0,
-    r * 1.3,
-    r,
-    body
-  )
-
-  // Soft belly highlight
-
-  ellipse(
-    r * 0.05,
-    r * 0.4,
-    r * 0.95,
-    r * 0.35,
-    '#FFF2D055'
-  )
-
-  // Fish scales
+  // Small overlapping scales
 
   X.save()
 
@@ -1350,32 +2057,33 @@ function drawFish(x, y, r, face, t) {
 
   X.ellipse(
     0, 0,
-    r * 1.27,
-    r * 0.97,
+    r * 0.93,
+    r * 0.43,
     0, 0, Math.PI * 2
   )
 
   X.clip()
 
-  X.strokeStyle = '#C57A4533'
-  X.lineWidth = 1
+  X.strokeStyle = '#FFFFFF55'
+  X.lineWidth = 0.7
 
   for (let row = 0; row < 4; row++) {
-    for (let col = 0; col < 5; col++) {
+    for (let col = 0; col < 8; col++) {
       const sx =
-        -r +
-        col * r * 0.27 +
-        row % 2 * r * 0.13
+        -r * 0.85 +
+        col * r * 0.2 +
+        (row % 2) * r * 0.1
 
       const sy =
-        -r * 0.55 +
-        row * r * 0.3
+        -r * 0.3 +
+        row * r * 0.2
 
       X.beginPath()
 
       X.arc(
-        sx, sy,
-        r * 0.17,
+        sx,
+        sy,
+        r * 0.12,
         -Math.PI / 2,
         Math.PI / 2
       )
@@ -1386,293 +2094,334 @@ function drawFish(x, y, r, face, t) {
 
   X.restore()
 
-  // Glossy upper highlight
+  // Natural lateral line
 
-  ellipse(
-    -r * 0.25,
-    -r * 0.6,
-    r * 0.5,
-    r * 0.12,
-    '#FFFFFF66'
+  X.strokeStyle = c[0] + '66'
+  X.lineWidth = 1
+
+  X.beginPath()
+  X.moveTo(-r * 0.85, 0)
+
+  X.quadraticCurveTo(
+    0, r * 0.12,
+    r * 0.5, 0
   )
 
-  // Animated side fin
+  X.stroke()
+
+  // Gill cover
+
+  X.strokeStyle = '#354B5E99'
+  X.lineWidth = 1.2
+
+  X.beginPath()
+
+  X.quadraticCurveTo(
+    r * 0.42,
+    -r * 0.35,
+    r * 0.5,
+    r * 0.3
+  )
+
+  X.moveTo(
+    r * 0.42,
+    -r * 0.35
+  )
+
+  X.quadraticCurveTo(
+    r * 0.16, 0,
+    r * 0.5, r * 0.3
+  )
+
+  X.stroke()
+
+  // Animated pectoral fin
 
   X.save()
 
-  X.translate(-r * 0.1, r * 0.12)
-  X.rotate(Math.sin(t * 9) * 0.18)
+  X.translate(r * 0.25, r * 0.1)
 
-  path(
-    gradient(0, 0, 0, r * 0.65, [
-      '#FFE0A0',
-      '#E99455'
-    ]),
-    () => {
-      X.moveTo(0, 0)
-
-      X.quadraticCurveTo(
-        -r * 0.8,
-        -r * 0.1,
-        -r * 0.5,
-        r * 0.6
-      )
-
-      X.quadraticCurveTo(
-        -r * 0.05,
-        r * 0.4,
-        0, 0
-      )
-    }
+  X.rotate(
+    Math.sin(t * 12 + o.ph) * 0.2
   )
+
+  path(c[2] + 'AA', () => {
+    X.moveTo(0, 0)
+
+    X.quadraticCurveTo(
+      -r * 0.75,
+      -r * 0.1,
+      -r * 0.45,
+      r * 0.4
+    )
+
+    X.lineTo(0, 0)
+  })
 
   X.restore()
 
-  // Cute expressive eye
+  // Realistic small eye
 
   circle(
-    r * 0.62,
-    -r * 0.27,
-    r * 0.36,
-    '#FFFFFF'
+    r * 0.76,
+    -r * 0.14,
+    r * 0.13,
+    '#DCE6D6'
   )
 
   circle(
-    r * 0.72,
-    -r * 0.27,
-    r * 0.23,
-    '#80513B'
+    r * 0.79,
+    -r * 0.14,
+    r * 0.085,
+    '#101820'
   )
 
   circle(
     r * 0.76,
-    -r * 0.27,
-    r * 0.16,
-    '#293347'
-  )
-
-  circle(
-    r * 0.7,
-    -r * 0.37,
-    r * 0.08,
+    -r * 0.18,
+    r * 0.025,
     '#FFFFFF'
   )
 
-  circle(
-    r * 0.82,
-    -r * 0.19,
-    r * 0.035,
-    '#FFFFFFAA'
-  )
+  // Small mouth
 
-  // Blush
-
-  ellipse(
-    r * 0.48,
-    r * 0.18,
-    r * 0.2,
-    r * 0.12,
-    '#F47F8A66'
-  )
-
-  // Happy smile
-
-  X.strokeStyle = '#A85C39'
-  X.lineWidth = Math.max(2, r * 0.075)
-  X.lineCap = 'round'
+  X.strokeStyle = '#344A5C'
+  X.lineWidth = 1
 
   X.beginPath()
 
-  X.arc(
-    r * 0.83,
-    r * 0.12,
-    r * 0.22,
-    0.2, 1.8
+  X.moveTo(
+    r * 1.13,
+    r * 0.04
+  )
+
+  X.lineTo(
+    r * 0.94,
+    r * 0.08
   )
 
   X.stroke()
 
+  // Metallic reflection
+
+  ellipse(
+    -r * 0.1,
+    -r * 0.28,
+    r * 0.47,
+    r * 0.07,
+    '#FFFFFF77'
+  )
+
   X.restore()
 }
 
+
 // ==========================================
-// MAGICAL JELLYFISH
+// REALISTIC SHRIMP
 // ==========================================
 
-function jelly(x, y, r, t) {
+function drawShrimp(o, t) {
+  const r = o.r * 0.75
+
   X.save()
 
-  X.translate(x, y)
+  X.translate(o.x, o.y)
 
-  glow(
-    0, 0,
-    r * 2,
-    '210,110,255',
-    0.45
+  X.scale(
+    o.dir || (o.vx < 0 ? -1 : 1),
+    1
   )
 
-  // Animated tentacles
+  X.rotate(Math.sin(o.ph) * 0.1)
 
-  for (let i = -2; i <= 2; i++) {
-    X.strokeStyle =
-      i % 2
-        ? '#D8B6F6'
-        : '#F0B7E5'
+  // Thin antennae
 
-    X.lineWidth = 3.5
-    X.lineCap = 'round'
+  X.strokeStyle = '#E9B3A0'
+  X.lineWidth = 1.2
+  X.lineCap = 'round'
 
+  for (let i = 0; i < 2; i++) {
     X.beginPath()
 
     X.moveTo(
-      i * r * 0.34,
-      r * 0.05
+      r * 0.6,
+      -r * 0.3
     )
 
-    for (let j = 1; j <= 10; j++) {
-      X.lineTo(
-        i * r * 0.34 +
-        Math.sin(t * 4 + j * 0.55 + i) *
-        r * 0.17,
-
-        j * r * 0.14
-      )
-    }
+    X.quadraticCurveTo(
+      r * 1.4,
+      -r * 0.9 + i * 8,
+      r * 2,
+      -r * 0.45 +
+      Math.sin(t * 4 + i) * 5
+    )
 
     X.stroke()
   }
 
-  // Jellyfish body
+  // Small swimming legs
 
-  path(
-    gradient(0, -r, 0, r * 0.25, [
-      '#FAD9FF',
-      '#D9A1EE',
-      '#A166D2'
-    ]),
-    () => {
-      X.moveTo(-r, 0)
+  for (let i = 0; i < 7; i++) {
+    const x = r * 0.5 - i * r * 0.2
 
-      X.bezierCurveTo(
-        -r, -r * 1.25,
-        r, -r * 1.25,
-        r, 0
+    X.beginPath()
+    X.moveTo(x, r * 0.15)
+
+    X.quadraticCurveTo(
+      x - r * 0.2,
+      r * 0.45,
+      x - r * 0.3 +
+      Math.sin(t * 12 + i) * 3,
+      r * 0.75
+    )
+
+    X.strokeStyle = '#F2B8A5BB'
+    X.stroke()
+  }
+
+  // Curved segmented abdomen
+
+  for (let i = 6; i >= 0; i--) {
+    const p = i / 6
+
+    const x =
+      r * 0.55 - p * r * 1.6
+
+    const y =
+      Math.sin(p * Math.PI * 0.75) *
+      r * 0.55
+
+    const size =
+      r * (0.36 - p * 0.18)
+
+    const shell = X.createRadialGradient(
+      x - size * 0.3,
+      y - size * 0.5,
+      1,
+      x, y, size
+    )
+
+    shell.addColorStop(0, '#FFE4CB')
+    shell.addColorStop(0.45, '#EFA88D')
+    shell.addColorStop(1, '#B65E51')
+
+    ellipse(
+      x,
+      y,
+      size * 1.1,
+      size,
+      shell
+    )
+
+    ellipse(
+      x,
+      y - size * 0.4,
+      size * 0.55,
+      size * 0.12,
+      '#FFFFFF66'
+    )
+  }
+
+  // Tail fan
+
+  X.save()
+
+  X.translate(
+    -r * 1.05,
+    r * 0.42
+  )
+
+  X.rotate(
+    Math.sin(t * 10) * 0.3
+  )
+
+  for (let i = -1; i <= 1; i++) {
+    path('#D7836DBB', () => {
+      X.moveTo(0, 0)
+
+      X.quadraticCurveTo(
+        -r * 0.4,
+        i * r * 0.5,
+        -r * 0.7,
+        i * r * 0.45
       )
 
-      for (let i = 0; i <= 12; i++) {
-        X.lineTo(
-          r - i / 12 * r * 2,
-          Math.sin(i * Math.PI / 2) *
-          r * 0.07
-        )
-      }
-    }
-  )
+      X.lineTo(
+        -r * 0.5,
+        i * r * 0.2 + r * 0.12
+      )
+    })
+  }
 
-  // Highlight
+  X.restore()
+
+  // Shrimp head
 
   ellipse(
-    -r * 0.25,
-    -r * 0.55,
+    r * 0.55,
+    -r * 0.08,
     r * 0.42,
-    r * 0.14,
-    '#FFFFFF88'
+    r * 0.32,
+    gradient(0, -r, 0, r, [
+      '#FFE0C5',
+      '#ECA58A',
+      '#B65E51'
+    ])
   )
 
-  ellipse(
-    0,
-    -r * 0.05,
-    r * 0.72,
-    r * 0.12,
-    '#F5D8FF55'
-  )
+  // Pointed rostrum
 
-  // Eyes
+  path('#D98E77', () => {
+    X.moveTo(
+      r * 0.7,
+      -r * 0.3
+    )
+
+    X.lineTo(
+      r * 1.3,
+      -r * 0.4
+    )
+
+    X.lineTo(
+      r * 0.85,
+      -r * 0.12
+    )
+  })
+
+  // Small black eye
 
   circle(
-    -r * 0.3,
-    -r * 0.35,
-    r * 0.105,
-    '#4A356B'
+    r * 0.82,
+    -r * 0.2,
+    r * 0.09,
+    '#202020'
   )
 
   circle(
-    r * 0.3,
-    -r * 0.35,
-    r * 0.105,
-    '#4A356B'
-  )
-
-  circle(
-    -r * 0.33,
-    -r * 0.39,
-    r * 0.035,
-    '#FFFFFF'
-  )
-
-  circle(
-    r * 0.27,
-    -r * 0.39,
-    r * 0.035,
+    r * 0.8,
+    -r * 0.23,
+    r * 0.025,
     '#FFFFFF'
   )
 
   X.restore()
 }
 
+
 // ==========================================
-// GLOWING FOOD COLLECTIBLES
+// FOOD RENDERER
 // ==========================================
 
-function drawFood(o) {
-  glow(
-    o.x, o.y,
-    o.r * 2,
-    o.c,
-    0.6
-  )
-
-  const r = o.r * 0.6
-
-  const orb = X.createRadialGradient(
-    o.x - r * 0.3,
-    o.y - r * 0.4,
-    1,
-    o.x, o.y, r
-  )
-
-  orb.addColorStop(0, '#FFFFFF')
-
-  orb.addColorStop(
-    0.35,
-    'rgb(' + o.c + ')'
-  )
-
-  orb.addColorStop(
-    1,
-    'rgba(' + o.c + ',0.85)'
-  )
-
-  circle(o.x, o.y, r, orb)
-
-  X.save()
-
-  X.strokeStyle = '#FFFFFFAA'
-  X.lineWidth = 1.5
-
-  X.beginPath()
-  X.arc(o.x, o.y, r, 0, Math.PI * 2)
-  X.stroke()
-
-  X.restore()
-
-  ellipse(
-    o.x - r * 0.3,
-    o.y - r * 0.4,
-    r * 0.3,
-    r * 0.16,
-    '#FFFFFFDD'
-  )
+function drawFood(o, t) {
+  if (o.foodType === 2) {
+    drawShrimp(o, t)
+  } else {
+    drawSmallFish(
+      o,
+      t,
+      o.foodType || 0
+    )
+  }
 }
 
 // ==========================================
@@ -1730,17 +2479,100 @@ function drawGoldenPearl(o, t) {
 // ORIGINAL GAMEPLAY PRESERVED
 // ==========================================
 
+// ==========================================
+// JELLYFISH COLLISION DETECTION
+// ==========================================
+
+function jellyCollision(o, player, playerRadius, t) {
+  const r = o.r + 6
+
+  const pulse =
+    1 + Math.sin(t * 3) * 0.07
+
+  // Jellyfish bell collision
+
+  const bellX = o.x
+
+  const bellY =
+    o.y - r * 0.38 / pulse
+
+  const dx = player.x - bellX
+  const dy = player.y - bellY
+
+  const rx =
+    r * pulse + playerRadius * 0.75
+
+  const ry =
+    r * 0.65 / pulse +
+    playerRadius * 0.75
+
+  if (
+    (dx * dx) / (rx * rx) +
+    (dy * dy) / (ry * ry) <= 1
+  ) {
+    return true
+  }
+
+  // Check the moving venomous tentacles
+
+  for (let i = 0; i < 11; i++) {
+    const offset =
+      (i - 5) * r * 0.16
+
+    const length =
+      r * (2.1 + Math.sin(i * 2.3) * 0.4)
+
+    for (let j = 0; j <= 32; j++) {
+      const p = j / 32
+
+      const sway =
+        Math.sin(
+          t * 3.2 +
+          p * 8 +
+          i * 0.7
+        ) *
+        r * 0.22 * p
+
+      const tx =
+        o.x + (offset + sway) * pulse
+
+      const ty =
+        o.y + length * p / pulse
+
+      const distance = Math.hypot(
+        player.x - tx,
+        player.y - ty
+      )
+
+      if (
+        distance <
+        playerRadius * 0.72 + 2
+      ) {
+        return true
+      }
+    }
+  }
+
+  return false
+}
+
+
+// ==========================================
+// HUNGRY FISH - MAIN GAME
+// ==========================================
+
 export default {
-  goal: 45,
+  goal: 150,
 
   trail: '#E3D0FF',
 
-  pname: '🧲 MAGNET',
+  pname: 'MAGNET',
 
-  hint: 'Eat the glowing food! Click = bubble blast 💥',
+  hint:
+    'Eat small fish and shrimp. Avoid jellyfish! Click to attract food and collect pearls.',
 
   // ========================================
-  // NEW ENCHANTED KINGDOM BACKGROUND
+  // BACKGROUND
   // ========================================
 
   bg(t) {
@@ -1748,31 +2580,54 @@ export default {
   },
 
   // ========================================
-  // ORIGINAL INITIALIZATION
+  // INITIALIZATION
   // ========================================
 
   init() {
     this.o = []
+
     this.cd = 0
     this.eaten = 0
+
     this.face = 1
     this.px = M.sx
+
     this.fr = 28
     this.t = 0
+
+    this.hurtTimer = 0
+
+    this.warning = ''
+    this.warningTimer = 0
   },
 
   // ========================================
-  // ORIGINAL GAME MECHANICS
+  // UPDATE GAME
   // ========================================
 
   update(dt) {
     const hard = G.diff === 'fast'
 
     const sp =
-      S[G.diff].sp * (hard ? 1.3 : 1)
+      S[G.diff].sp *
+      (hard ? 1.3 : 1)
 
     this.t += dt
     this.cd -= dt
+
+    this.hurtTimer = Math.max(
+      0,
+      this.hurtTimer - dt
+    )
+
+    this.warningTimer = Math.max(
+      0,
+      this.warningTimer - dt
+    )
+
+    // ======================================
+    // SPAWN SEA CREATURES
+    // ======================================
 
     if (this.cd <= 0) {
       this.cd =
@@ -1780,67 +2635,160 @@ export default {
 
       const k = Math.random()
 
-      this.o.push({
-        type: hard
-          ? k < 0.40
+      let type
+
+      if (hard) {
+        type =
+          k < 0.40
             ? 'food'
             : k < 0.78
               ? 'jelly'
               : k < 0.94
                 ? 'pearl'
                 : 'pw'
-          : k < 0.55
+      } else {
+        type =
+          k < 0.55
             ? 'food'
             : k < 0.8
               ? 'jelly'
               : k < 0.95
                 ? 'pearl'
-                : 'pw',
+                : 'pw'
+      }
 
-        x: W + 40,
+      // Random edible species
 
-        y:
-          70 + Math.random() * (H - 150),
+      const f = Math.random()
 
-        vx:
-          -(60 + Math.random() * 60) * sp,
+      const foodType =
+        f < 0.45
+          ? 0
+          : f < 0.80
+            ? 1
+            : 2
 
-        ph:
-          Math.random() * 6,
+      // Fish can swim from both directions
 
-        r: 26,
+      const fromLeft =
+        type === 'food' &&
+        Math.random() < 0.35
 
-        c:
-          FOOD[Math.floor(Math.random() * 3)]
+      const speed =
+        (60 + Math.random() * 60) * sp
+
+      const radius =
+        type === 'jelly'
+          ? 27
+          : type === 'food'
+            ? 23
+            : 26
+
+      this.o.push({
+        type,
+
+        foodType,
+
+        points:
+          FOOD_POINTS[foodType],
+
+        x: fromLeft
+          ? -70
+          : W + 70,
+
+        y: type === 'jelly'
+          ? 100 +
+            Math.random() *
+            Math.max(1, H - 240)
+          : 70 +
+            Math.random() *
+            Math.max(1, H - 150),
+
+        vx: fromLeft
+          ? speed
+          : -speed,
+
+        dir: fromLeft ? 1 : -1,
+
+        ph: Math.random() * 6,
+
+        r: radius,
+
+        c: FOOD[foodType],
+
+        pull: false,
+
+        dead: false
       })
     }
 
-    // Fish movement direction
+    // ======================================
+    // PLAYER FISH MOVEMENT
+    // ======================================
 
-    if (Math.abs(M.sx - this.px) > 0.6) {
+    if (
+      Math.abs(M.sx - this.px) > 0.6
+    ) {
       this.face =
         M.sx > this.px ? 1 : -1
     }
 
     this.px = M.sx
 
-    // Original fish growth
+    // Preserve gradual fish growth
 
     this.fr =
-      28 + Math.min(26, this.eaten * 0.8)
+      28 + Math.min(
+        26,
+        this.eaten * 0.8
+      )
 
     const A = {
       x: M.sx,
       y: M.sy
     }
 
+    // ======================================
+    // OBJECT MOVEMENT
+    // ======================================
+
     for (const o of this.o) {
+      if (o.dead) continue
+
       o.ph += dt * 2
 
-      o.y +=
-        Math.sin(o.ph) * 30 * dt
+      if (o.type === 'food') {
+        o.y +=
+          Math.sin(o.ph) *
+          22 * dt
+      } else if (o.type === 'jelly') {
+        o.y +=
+          Math.sin(o.ph * 0.6) *
+          16 * dt
+      } else {
+        o.y +=
+          Math.sin(o.ph) *
+          20 * dt
+      }
 
-      // Magnet power or bubble blast
+      // Keep creatures inside playable area
+
+      const topLimit =
+        o.type === 'jelly'
+          ? 95
+          : 55
+
+      const bottomLimit =
+        o.type === 'jelly'
+          ? H - 125
+          : H - 65
+
+      o.y = Math.max(
+        topLimit,
+        Math.min(bottomLimit, o.y)
+      )
+
+      // Magnet and bubble blast attraction
 
       if (
         o.type === 'food' &&
@@ -1859,33 +2807,106 @@ export default {
           Math.hypot(dx, dy) || 1
 
         o.x +=
-          (dx / d) * 560 * dt
+          dx / d * 560 * dt
 
         o.y +=
-          (dy / d) * 560 * dt
-      }
+          dy / d * 560 * dt
 
-      else {
+        if (Math.abs(dx) > 1) {
+          o.dir = dx > 0 ? 1 : -1
+        }
+      } else {
         o.x += o.vx * dt
       }
 
-      // Original collision detection
+      // ====================================
+      // DANGEROUS JELLYFISH COLLISION
+      // ====================================
+
+      if (o.type === 'jelly') {
+        if (
+          this.hurtTimer <= 0 &&
+          jellyCollision(
+            o,
+            A,
+            this.fr,
+            this.t
+          )
+        ) {
+          add(
+            -JELLY_PENALTY,
+            o.x,
+            o.y
+          )
+
+          // Temporary recovery period
+
+          this.hurtTimer = 1.5
+
+          this.warning =
+            'JELLYFISH STING! -5 POINTS'
+
+          this.warningTimer = 1.5
+
+          G.shake = 0.3
+
+          ring(
+            M.sx,
+            M.sy,
+            this.fr + 18,
+            '#F05D76'
+          )
+
+          burst(
+            M.sx,
+            M.sy,
+            '#D94769',
+            14
+          )
+
+          sfx(
+            120,
+            0.25,
+            'sawtooth'
+          )
+        }
+
+        // Jellyfish remains dangerous.
+        // It does not disappear when touched.
+
+        continue
+      }
+
+      // ====================================
+      // FOOD AND POWER-UP COLLISION
+      // ====================================
 
       if (
         o.type !== 'pearl' &&
-        near(o, A, this.fr + o.r * 0.7)
+        near(
+          o,
+          A,
+          this.fr + o.r * 0.7
+        )
       ) {
-        o.dead = 1
+        o.dead = true
+
+        // Eat fish or shrimp
 
         if (o.type === 'food') {
           this.eaten++
 
-          add(1, o.x, o.y)
+          add(
+            o.points,
+            o.x,
+            o.y
+          )
 
           burst(
             o.x,
             o.y,
-            'rgb(' + o.c + ')'
+            'rgb(' + o.c + ')',
+            8
           )
 
           sfx(
@@ -1894,6 +2915,8 @@ export default {
             0.1
           )
         }
+
+        // Magnet power-up
 
         else if (o.type === 'pw') {
           givePower(8)
@@ -1904,43 +2927,35 @@ export default {
             '#7df9ff',
             24
           )
-        }
 
-        else {
-          add(-2, o.x, o.y)
+          this.warning =
+            'MAGNET ACTIVATED!'
 
-          G.shake = 0.3
-
-          burst(
-            o.x,
-            o.y,
-            '#d38bff',
-            18
-          )
-
-          sfx(
-            140,
-            0.25,
-            'sawtooth'
-          )
+          this.warningTimer = 1.2
         }
       }
     }
 
+    // Remove collected or off-screen objects
+
     this.o = this.o.filter(
-      o => !o.dead && o.x > -60
+      o =>
+        !o.dead &&
+        o.x > -100 &&
+        o.x < W + 100
     )
   },
 
   // ========================================
-  // ORIGINAL BUBBLE BLAST
+  // BUBBLE BLAST
   // ========================================
 
   click(x, y) {
     ring(
-      x, y,
+      x,
+      y,
       170,
-      '#fff'
+      '#FFFFFF'
     )
 
     let h = 0
@@ -1953,31 +2968,23 @@ export default {
         continue
       }
 
+      // Jellyfish cannot be destroyed.
+      // Player must avoid the hazard.
+
       if (o.type === 'jelly') {
-        o.dead = 1
-
-        add(1, o.x, o.y)
-
-        burst(
-          o.x,
-          o.y,
-          '#d38bff',
-          22
-        )
-
-        h = 1
-
-        sfx(
-          500,
-          0.12,
-          'square'
-        )
+        continue
       }
 
-      else if (o.type === 'pearl') {
-        o.dead = 1
+      // Collect golden pearls
 
-        add(5, o.x, o.y)
+      if (o.type === 'pearl') {
+        o.dead = true
+
+        add(
+          PEARL_POINTS,
+          o.x,
+          o.y
+        )
 
         confetti(
           o.x,
@@ -1994,8 +3001,10 @@ export default {
         )
       }
 
+      // Attract edible fish and shrimp
+
       else if (o.type === 'food') {
-        o.pull = 1
+        o.pull = true
         h = 1
       }
     }
@@ -2009,9 +3018,15 @@ export default {
 
   draw() {
     for (const o of this.o) {
+      if (o.dead) continue
+
+      // Realistic edible sea creatures
+
       if (o.type === 'food') {
-        drawFood(o)
+        drawFood(o, this.t)
       }
+
+      // Dangerous jellyfish
 
       else if (o.type === 'jelly') {
         jelly(
@@ -2022,12 +3037,16 @@ export default {
         )
       }
 
+      // Golden pearl
+
       else if (o.type === 'pearl') {
         drawGoldenPearl(
           o,
           this.t
         )
       }
+
+      // Magnet power-up
 
       else {
         glow(
@@ -2047,15 +3066,17 @@ export default {
       }
     }
 
-    // Original magnet active effect
+    // ======================================
+    // ACTIVE MAGNET EFFECT
+    // ======================================
 
     if (G.power > 0) {
       X.save()
 
       X.strokeStyle =
-        'rgba(125,249,255,.6)'
+        'rgba(125,249,255,.45)'
 
-      X.lineWidth = 4
+      X.lineWidth = 3
 
       X.setLineDash([10, 8])
 
@@ -2076,7 +3097,20 @@ export default {
       X.restore()
     }
 
-    // Player fish
+    // ======================================
+    // PLAYER FISH
+    // ======================================
+
+    X.save()
+
+    // Flash briefly after being stung
+
+    if (this.hurtTimer > 0) {
+      X.globalAlpha =
+        Math.sin(this.t * 18) > 0
+          ? 1
+          : 0.4
+    }
 
     drawFish(
       M.sx,
@@ -2085,5 +3119,76 @@ export default {
       this.face,
       this.t
     )
+
+    X.restore()
+
+    // Red outline after jellyfish sting
+
+    if (this.hurtTimer > 0) {
+      X.save()
+
+      X.strokeStyle = '#F45B76AA'
+      X.lineWidth = 2.5
+
+      X.beginPath()
+
+      X.arc(
+        M.sx,
+        M.sy,
+        this.fr + 10,
+        0,
+        Math.PI * 2
+      )
+
+      X.stroke()
+
+      X.restore()
+    }
+
+// ======================================
+// WARNING MESSAGE - BOTTOM CENTRE
+// ======================================
+
+if (this.warningTimer > 0) {
+  const danger =
+    this.warning.includes('STING')
+
+  const warningWidth = 310
+  const warningHeight = 34
+
+  const warningX = (W - warningWidth) / 2
+  const warningY = H - 65
+
+  X.save()
+
+  X.globalAlpha = Math.min(
+    1,
+    this.warningTimer * 2
+  )
+
+  rounded(
+    warningX,
+    warningY,
+    warningWidth,
+    warningHeight,
+    10,
+    danger
+      ? '#852D49EE'
+      : '#287F83EE'
+  )
+
+  X.font = 'bold 14px Arial'
+  X.textAlign = 'center'
+  X.textBaseline = 'middle'
+  X.fillStyle = '#FFFFFF'
+
+  X.fillText(
+    this.warning,
+    W / 2,
+    warningY + warningHeight / 2
+  )
+
+  X.restore()
+}
   }
 }

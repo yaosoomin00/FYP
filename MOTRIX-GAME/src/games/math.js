@@ -34,13 +34,13 @@ const PRODUCTS = [
 ]
 
 const CUSTOMERS = [
-  { name: 'Sophie', hair: '#80513A', skin: '#F4C9A4', shirt: '#D99BAB', style: 0 },
-  { name: 'Oliver', hair: '#453B35', skin: '#C99068', shirt: '#87AFC5', style: 1 },
-  { name: 'Lily', hair: '#C68B48', skin: '#F6D5B4', shirt: '#A99ACB', style: 0 },
+  { name: 'Yasmin', hair: '#80513A', skin: '#F4C9A4', shirt: '#D99BAB', style: 0 },
+  { name: 'Dzul', hair: '#453B35', skin: '#C99068', shirt: '#87AFC5', style: 1 },
+  { name: 'Haqeem', hair: '#C68B48', skin: '#F6D5B4', shirt: '#A99ACB', style: 0 },
   { name: 'Noah', hair: '#49352D', skin: '#DDA982', shirt: '#8DB79A', style: 1 },
-  { name: 'Emma', hair: '#593B30', skin: '#EFC09B', shirt: '#E6BA72', style: 0 },
-  { name: 'Lucas', hair: '#9C6744', skin: '#F3CCAB', shirt: '#83B8B5', style: 1 },
-  { name: 'Mia', hair: '#382C29', skin: '#B98260', shirt: '#DBA4BD', style: 0 }
+  { name: 'Dian', hair: '#593B30', skin: '#EFC09B', shirt: '#E6BA72', style: 0 },
+  { name: 'Ammar', hair: '#9C6744', skin: '#F3CCAB', shirt: '#83B8B5', style: 1 },
+  { name: 'Hana', hair: '#382C29', skin: '#B98260', shirt: '#DBA4BD', style: 0 }
 ]
 
 // ==================================================
@@ -1476,6 +1476,9 @@ function drawAnimations() {
 // ==================================================
 
 function drawReceipt() {
+  const easy = settings.name === 'Easy'
+  const hard = settings.name === 'Hard'
+
   panel(32, 166, 400, 384, '#FFFFFF', 16)
 
   text(
@@ -1485,19 +1488,18 @@ function drawReceipt() {
   )
 
   text(
-    'Calculate the total purchase.',
+    easy
+      ? 'Enter the total amount shown below.'
+      : hard
+        ? 'Calculate the total purchase.'
+        : 'Add all the subtotals together.',
     52, 217,
     13, C.muted, 500, 'left'
   )
 
   line(52, 237, 412, 237, C.border)
 
-  text(
-    'Product',
-    65, 256,
-    12, C.muted, 600, 'left'
-  )
-
+  text('Product', 65, 256, 12, C.muted, 600, 'left')
   text('Qty', 244, 256, 12, C.muted)
   text('Price', 308, 256, 12, C.muted)
   text('Total', 385, 256, 12, C.muted)
@@ -1532,15 +1534,42 @@ function drawReceipt() {
       14
     )
 
-    text(
-      settings.name === 'Easy'
-        ? `RM${item.qty * item.price}`
-        : '?',
+    // Easy and Normal: automatically calculated
+    // Hard: calculate manually
 
+    text(
+      hard
+        ? '?'
+        : `RM${item.qty * item.price}`,
       385, yy,
       15, C.green, 700
     )
   })
+
+  // Additional calculation guidance
+
+  if (easy || !hard) {
+    round(
+      48, 426,
+      368, 36,
+      8,
+      '#F2F5EC'
+    )
+
+    const formula = order
+      .map(item => item.qty * item.price)
+      .join(' + ')
+
+    text(
+      easy
+        ? `${formula} = RM${totalPrice}`
+        : `${formula} = ?`,
+      232, 444,
+      17, C.darkGreen, 700
+    )
+  }
+
+  // Grand total
 
   round(
     48, 477,
@@ -1556,7 +1585,7 @@ function drawReceipt() {
   )
 
   text(
-    'RM ?',
+    easy ? `RM${totalPrice}` : 'RM ?',
     397, 505,
     26, C.darkGreen, 700, 'right'
   )
@@ -1781,7 +1810,11 @@ function drawPayment() {
   )
 
   text(
-    changeDue === 0 ? 'RM0' : 'RM ?',
+    settings.name === 'Easy'
+  ? `RM${changeDue}`
+  : changeDue === 0
+    ? 'RM0'
+    : 'RM ?',
     336, 370,
     23, C.darkGreen, 700, 'right'
   )
@@ -2333,8 +2366,12 @@ const math = {
           entered = ''
 
           feedback(
-            'Calculate the total price using the cash register.'
-          )
+         settings.name === 'Easy'
+         ? 'Enter the total amount shown on the receipt.'
+         : settings.name === 'Normal'
+         ? 'Add the subtotals and enter the final amount.'
+         : 'Calculate the total price using the cash register.'
+)
 
           sfx(780, 0.18, 'triangle')
         }

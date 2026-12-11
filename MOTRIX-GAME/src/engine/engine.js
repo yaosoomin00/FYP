@@ -7,6 +7,9 @@
 export const W = 960
 export const H = 600
 
+// HD rendering for ALL MOTRIX games
+const HD_RESOLUTION = 3
+
 export let X = null
 
 export const M = {
@@ -307,6 +310,15 @@ export function txt(s, x, y, size, rot = 0) {
 
 export function toggleMute() {
   muted = !muted
+
+  if (muted) {
+    currentGame?.stopAudio?.()
+  }
+
+  return muted
+}
+
+export function isMuted() {
   return muted
 }
 
@@ -479,6 +491,9 @@ export function finishGame() {
 
   running = false
 
+  // Stop animal sounds before showing results
+  currentGame?.stopAudio?.()
+
   if (animationId) {
     cancelAnimationFrame(animationId)
     animationId = null
@@ -545,16 +560,18 @@ export function startGame(id, game, difficulty = 'medium') {
   currentGameId = id
   currentGame = game
 
-// HD rendering for Little Market Academy only
-const resolution =
-  ['math', 'chef', 'treasure', 'dragon'].includes(currentGameId)
-    ? 3
-    : 1
+// ==========================================
+// HD RENDERING FOR ALL GAMES
+// ==========================================
 
-canvas.width = W * resolution
-canvas.height = H * resolution
+canvas.width = W * HD_RESOLUTION
+canvas.height = H * HD_RESOLUTION
 
-X.setTransform(resolution, 0, 0, resolution, 0, 0)
+X.setTransform(
+  HD_RESOLUTION, 0,
+  0, HD_RESOLUTION,
+  0, 0
+)
 
 X.imageSmoothingEnabled = true
 X.imageSmoothingQuality = 'high'
@@ -619,12 +636,13 @@ if (!running || !currentGame) return
 
   X.save()
 
-const resolution =
-  ['math', 'chef', 'treasure', 'dragon'].includes(currentGameId)
-    ? 3
-    : 1
+// Maintain HD rendering for every frame
 
-X.setTransform(resolution, 0, 0, resolution, 0, 0)
+X.setTransform(
+  HD_RESOLUTION, 0,
+  0, HD_RESOLUTION,
+  0, 0
+)
 
 X.imageSmoothingEnabled = true
 X.imageSmoothingQuality = 'high'
@@ -671,6 +689,9 @@ if (G.shake > 0) {
 export function stopGame() {
   running = false
 
+  // Stop all audio from the current game
+  currentGame?.stopAudio?.()
+
   if (animationId) {
     cancelAnimationFrame(animationId)
     animationId = null
@@ -679,6 +700,8 @@ export function stopGame() {
   currentGame = null
   effects.length = 0
 }
+
+currentGame?.stopAudio?.()
 
 // ==========================================
 // EXPORT RESULTS AS CSV

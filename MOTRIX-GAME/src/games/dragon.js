@@ -1,4 +1,3 @@
-
 import {
   X, W, H, M, G,
   add, burst, confetti, ring, sfx, finishGame
@@ -6,10 +5,14 @@ import {
 
 // ======================================================
 // MOTRIX - CANDY BOWLING
-// Sweet Strike Adventure
+// SWEET STRIKE ADVENTURE
 // ======================================================
 
 const TAU = Math.PI * 2
+
+const NEXT_ROUND_DELAY = 2
+const SECOND_ROLL_DELAY = 1.5
+const CELEBRATION_DELAY = 2
 
 const C = {
   ink: '#59476F',
@@ -26,18 +29,18 @@ const C = {
 }
 
 const BALL_COLORS = [
-  ['#FFD2E7', '#E88DB7', '#B95D96'],
-  ['#D9C9FF', '#A98ADC', '#7655B1'],
-  ['#D1F2FF', '#86C7E6', '#5395C1'],
-  ['#DDF7D8', '#9DD5B2', '#609D86']
+  ['#FFD2E7', '#E88DB7', '#963B73'],
+  ['#D9C9FF', '#A98ADC', '#604297'],
+  ['#D1F2FF', '#86C7E6', '#367CA5'],
+  ['#DDF7D8', '#9DD5B2', '#467C65']
 ]
 
 const PIN_COLORS = [
-  '#F2A0BC',
-  '#AC92DD',
-  '#8ACCE5',
-  '#F1C66F',
-  '#8BC9A5'
+  '#C74352',
+  '#C74352',
+  '#C74352',
+  '#C74352',
+  '#C74352'
 ]
 
 // ======================================================
@@ -68,178 +71,338 @@ let buttons
 let finished
 
 // ======================================================
-// BACKGROUND MUSIC
+// REALISTIC BOWLING AUDIO
 // ======================================================
 
-const MELODY = [
-  523.25, 659.25, 783.99, 659.25,
-  587.33, 698.46, 880.00, 698.46,
-  659.25, 783.99, 987.77, 783.99,
-  698.46, 880.00, 783.99, 659.25,
+let audioContext = null
+let noiseBuffer = null
+let rollingSoundTimer = 0
+let lastPinSound = -10
+let soundQueue = []
+let soundEnabled = true
 
-  523.25, 587.33, 659.25, 783.99,
-  880.00, 783.99, 659.25, 587.33,
-  698.46, 659.25, 587.33, 523.25,
-  587.33, 659.25, 523.25, 0
-]
+function getAudioContext() {
+  try {
+    const AudioContextClass =
+      window.AudioContext ||
+      window.webkitAudioContext
 
-let musicEnabled = true
-let musicTimer = 0
-let musicIndex = 0
+    if (!AudioContextClass) return null
 
-function updateMusic(dt) {
-  if (!musicEnabled || finished) return
-
-  musicTimer -= dt
-
-  if (musicTimer <= 0) {
-    musicTimer += .34
-
-    const note =
-      MELODY[musicIndex % MELODY.length]
-
-    musicIndex++
-
-    if (note > 0) {
-      sfx(note, .16, 'sine')
+    if (!audioContext) {
+      audioContext = new AudioContextClass()
     }
+
+    return audioContext
+  } catch {
+    return null
   }
 }
 
-// ======================================================
-// ENHANCED BOWLING SOUND EFFECTS
-// ======================================================
+function unlockAudio() {
+  const ctx = getAudioContext()
 
-let rollingSoundTimer = 0
-let soundQueue = []
-let lastPinSound = -10
-let lastSettleSound = -10
+  if (ctx && ctx.state === 'suspended') {
+    ctx.resume().catch(() => {})
+  }
+}
 
-function queueSound(delay, frequency, duration, wave) {
+function getNoiseBuffer(ctx) {
+  if (noiseBuffer) return noiseBuffer
+
+  const length = ctx.sampleRate * 2
+
+  noiseBuffer = ctx.createBuffer(
+    1,
+    length,
+    ctx.sampleRate
+  )
+
+  const data = noiseBuffer.getChannelData(0)
+
+  for (let i = 0; i < length; i++) {
+    data[i] = Math.random() * 2 - 1
+  }
+
+  return noiseBuffer
+}
+
+function playNoise({
+  duration = .15,
+  volume = .2,
+  frequency = 500,
+  lowpass = 2500,
+  resonance = .8,
+  delay = 0
+} = {}) {
+  if (!soundEnabled) return
+
+  const ctx = getAudioContext()
+
+  if (!ctx || ctx.state !== 'running') return
+
+  const now = ctx.currentTime + delay
+
+  const source = ctx.createBufferSource()
+  source.buffer = getNoiseBuffer(ctx)
+
+  const band = ctx.createBiquadFilter()
+
+  band.type = 'bandpass'
+  band.frequency.value = frequency
+  band.Q.value = resonance
+
+  const filter = ctx.createBiquadFilter()
+
+  filter.type = 'lowpass'
+  filter.frequency.value = lowpass
+
+  const gain = ctx.createGain()
+
+  gain.gain.setValueAtTime(.0001, now)
+
+  gain.gain.exponentialRampToValueAtTime(
+    Math.max(.0002, volume),
+    now + .008
+  )
+
+  gain.gain.exponentialRampToValueAtTime(
+    .0001,
+    now + duration
+  )
+
+  source.connect(band)
+  band.connect(filter)
+  filter.connect(gain)
+  gain.connect(ctx.destination)
+
+  source.start(now)
+  source.stop(now + duration + .02)
+}
+
+function playThud(
+  frequency = 75,
+  duration = .2,
+  volume = .15,
+  delay = 0
+) {
+  if (!soundEnabled) return
+
+  const ctx = getAudioContext()
+
+  if (!ctx || ctx.state !== 'running') return
+
+  const now = ctx.currentTime + delay
+
+  const oscillator = ctx.createOscillator()
+  const gain = ctx.createGain()
+
+  oscillator.type = 'sine'
+
+  oscillator.frequency.setValueAtTime(
+    frequency,
+    now
+  )
+
+  oscillator.frequency.exponentialRampToValueAtTime(
+    Math.max(25, frequency * .45),
+    now + duration
+  )
+
+  gain.gain.setValueAtTime(volume, now)
+
+  gain.gain.exponentialRampToValueAtTime(
+    .0001,
+    now + duration
+  )
+
+  oscillator.connect(gain)
+  gain.connect(ctx.destination)
+
+  oscillator.start(now)
+  oscillator.stop(now + duration + .02)
+}
+
+function queueSound(delay, type, strength = 1) {
   soundQueue.push({
     time: clock + delay,
-    frequency,
-    duration,
-    wave
+    type,
+    strength
   })
 }
 
 function updateSoundQueue() {
-  soundQueue = soundQueue.filter(sound => {
+  const pending = []
+
+  for (const sound of soundQueue) {
     if (clock >= sound.time) {
-      sfx(
-        sound.frequency,
-        sound.duration,
-        sound.wave
+      playBowlingSound(
+        sound.type,
+        sound.strength
       )
-
-      return false
+    } else {
+      pending.push(sound)
     }
+  }
 
-    return true
-  })
+  soundQueue = pending
 }
 
 function playBowlingSound(type, strength = 1) {
+  if (!soundEnabled) return
+
   switch (type) {
+
+    // Heavy bowling ball touching the lane.
+
     case 'release':
-      sfx(130, .15, 'sine')
-      sfx(85, .20, 'triangle')
+
+      playThud(85, .22, .18)
+
+      playNoise({
+        duration: .15,
+        volume: .15,
+        frequency: 190,
+        lowpass: 800
+      })
+
       break
+
+    // Low-frequency rolling rumble.
 
     case 'rolling':
-      sfx(
-        45 + Math.random() * 25,
-        .10,
-        'triangle'
-      )
+
+      playNoise({
+        duration: .18,
+        volume: .055 * strength,
+        frequency: 110,
+        lowpass: 420,
+        resonance: .55
+      })
+
       break
+
+    // Heavy ball-to-pin impact.
 
     case 'impact':
-      sfx(65, .22, 'triangle')
-      sfx(110, .10, 'square')
 
-      queueSound(
-        .035,
-        240 + strength * 90,
-        .09,
-        'triangle'
-      )
-
-      queueSound(
-        .075,
+      playThud(
         95,
-        .12,
-        'triangle'
+        .25,
+        .23 * Math.min(1, strength)
       )
+
+      playNoise({
+        duration: .24,
+        volume: .30,
+        frequency: 850,
+        lowpass: 4500,
+        resonance: .7
+      })
+
+      playNoise({
+        duration: .16,
+        volume: .16,
+        frequency: 1700,
+        lowpass: 5500,
+        delay: .025
+      })
+
       break
 
+    // Hollow wooden/plastic pin collision.
+
     case 'pin':
-      // Avoid excessive overlapping sounds.
-      if (clock - lastPinSound < .035) break
+
+      if (clock - lastPinSound < .025) {
+        return
+      }
 
       lastPinSound = clock
 
-      sfx(
-        180 + Math.random() * 220,
-        .08,
-        'triangle'
+      playNoise({
+        duration: .13,
+        volume: .16 * Math.min(1, strength),
+        frequency: 650 + Math.random() * 1000,
+        lowpass: 4800,
+        resonance: 1.3
+      })
+
+      playThud(
+        130 + Math.random() * 100,
+        .10,
+        .07
       )
 
-      queueSound(
-        .035,
-        90 + Math.random() * 70,
-        .09,
-        'square'
-      )
       break
+
+    // Pin hitting the wooden floor.
 
     case 'bounce':
-      sfx(
-        110 + Math.random() * 90,
-        .08,
-        'triangle'
-      )
+
+      playNoise({
+        duration: .12,
+        volume: .12,
+        frequency: 420 + Math.random() * 300,
+        lowpass: 2300
+      })
+
+      playThud(110, .12, .09)
+
       break
 
+    // Pins sliding and settling.
+
     case 'settle':
-      if (clock - lastSettleSound < .08) break
 
-      lastSettleSound = clock
+      playNoise({
+        duration: .20,
+        volume: .045,
+        frequency: 260,
+        lowpass: 900
+      })
 
-      sfx(75, .08, 'triangle')
       break
 
     case 'strike':
-      sfx(523.25, .18, 'sine')
 
-      queueSound(.12, 659.25, .18, 'triangle')
-      queueSound(.24, 783.99, .20, 'sine')
-      queueSound(.36, 1046.50, .45, 'triangle')
-      queueSound(.48, 1318.51, .30, 'sine')
+      sfx(523.25, .15, 'sine')
+
+      queueSound(.15, 'celebrate1')
+      queueSound(.30, 'celebrate2')
+
       break
 
     case 'spare':
-      sfx(659.25, .18, 'sine')
 
-      queueSound(.13, 783.99, .20, 'triangle')
-      queueSound(.26, 1046.50, .35, 'sine')
+      sfx(659.25, .15, 'sine')
+
+      queueSound(.18, 'celebrate2')
+
+      break
+
+    case 'celebrate1':
+
+      sfx(783.99, .18, 'sine')
+
+      break
+
+    case 'celebrate2':
+
+      sfx(1046.50, .30, 'sine')
+
       break
 
     case 'miss':
-      sfx(140, .22, 'sine')
 
-      queueSound(
-        .15, 95, .25, 'triangle'
-      )
+      playThud(65, .20, .06)
+
       break
 
     case 'ready':
-      sfx(660, .10, 'sine')
 
-      queueSound(
-        .10, 880, .13, 'triangle'
-      )
+      sfx(660, .08, 'sine')
+
       break
   }
 }
@@ -253,10 +416,12 @@ function updateRollingSound(dt) {
   rollingSoundTimer -= dt
 
   if (rollingSoundTimer <= 0) {
-    playBowlingSound('rolling')
+    playBowlingSound(
+      'rolling',
+      Math.max(.3, ball.energy)
+    )
 
-    rollingSoundTimer =
-      .09 + (1 - ball.energy) * .07
+    rollingSoundTimer = .12
   }
 }
 
@@ -265,6 +430,7 @@ function updateRollingSound(dt) {
 // ======================================================
 
 function difficulty() {
+
   if (G.diff === 'slow' || G.diff === 'easy') {
     return {
       name: 'Easy',
@@ -325,7 +491,9 @@ function lerp(a, b, t) {
 }
 
 function gradient(x, y, x2, y2, colors) {
-  const g = X.createLinearGradient(x, y, x2, y2)
+  const g = X.createLinearGradient(
+    x, y, x2, y2
+  )
 
   colors.forEach((color, i) => {
     g.addColorStop(
@@ -341,7 +509,8 @@ function round(x, y, w, h, r, fill, stroke) {
   X.beginPath()
 
   X.roundRect(
-    x, y,
+    x,
+    y,
     Math.max(0, w),
     Math.max(0, h),
     r
@@ -361,10 +530,13 @@ function oval(x, y, rx, ry, color) {
   X.beginPath()
 
   X.ellipse(
-    x, y,
+    x,
+    y,
     Math.max(0, rx),
     Math.max(0, ry),
-    0, 0, TAU
+    0,
+    0,
+    TAU
   )
 
   X.fillStyle = color
@@ -390,6 +562,7 @@ function poly(points, color) {
 
 function line(x1, y1, x2, y2, color, width = 2) {
   X.beginPath()
+
   X.moveTo(x1, y1)
   X.lineTo(x2, y2)
 
@@ -401,7 +574,9 @@ function line(x1, y1, x2, y2, color, width = 2) {
 }
 
 function text(
-  value, x, y,
+  value,
+  x,
+  y,
   size = 16,
   color = C.ink,
   weight = 700,
@@ -450,17 +625,18 @@ function inside(x, y, b) {
 
 function button(id, label, x, y, w, h, color) {
   const b = { id, x, y, w, h }
+
   const hover = inside(M.sx, M.sy, b)
 
   round(
-    x, y + 4,
-    w, h, 12,
+    x, y + 3,
+    w, h, 10,
     '#D9CBE6'
   )
 
   round(
     x, y,
-    w, h, 12,
+    w, h, 10,
     hover ? '#F0E5FF' : color
   )
 
@@ -468,14 +644,14 @@ function button(id, label, x, y, w, h, color) {
     label,
     x + w / 2,
     y + h / 2,
-    13
+    12
   )
 
   buttons.push(b)
 }
 
 // ======================================================
-// DECORATIVE STARS
+// DECORATIVE ELEMENTS
 // ======================================================
 
 function star(x, y, r, color, rotation = 0) {
@@ -622,6 +798,7 @@ function candyMountain(x, y, w, h, color) {
   )
 
   X.closePath()
+
   X.fillStyle = color
   X.fill()
 }
@@ -719,7 +896,7 @@ function drawBackground(t) {
     '#B69DE0', .35
   )
 
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 15; i++) {
     const px = (i * 137 + 31) % W
     const py = 100 + (i * 73) % 420
 
@@ -733,7 +910,7 @@ function drawBackground(t) {
 }
 
 // ======================================================
-// PERSPECTIVE LANE
+// REALISTIC PERSPECTIVE BOWLING LANE
 // ======================================================
 
 const LANE_TOP = 185
@@ -779,12 +956,20 @@ function drawLane() {
     [cx - 307, 550]
   ], '#B69CD8')
 
+  // Bowling gutters.
+
   poly([
     [cx - 137, 185],
     [cx + 137, 185],
     [cx + 300, 542],
     [cx - 300, 542]
-  ], '#9276BB')
+  ], gradient(
+    cx - 300, 0,
+    cx + 300, 0,
+    ['#655573', '#B49DC9', '#655573']
+  ))
+
+  // Polished wooden lane.
 
   poly([
     [cx - 115, 185],
@@ -792,29 +977,46 @@ function drawLane() {
     [cx + 285, 542],
     [cx - 285, 542]
   ], gradient(
-    cx, 185, cx, 542,
-    ['#EFCBA4', '#FFF0D0', '#F6D8B3']
+    cx, 185,
+    cx, 542,
+    ['#CFA97F', '#F6DDB8', '#E7BD8B']
   ))
 
-  for (let i = 0; i <= 16; i++) {
-    const u = -1 + i / 8
+  // Individual wooden boards.
+
+  for (let i = 0; i < 24; i++) {
+    const u = -1 + i / 12
+    const next = u + 1 / 12
+
+    if (i % 2 === 0) {
+      poly([
+        [laneX(u, 185), 185],
+        [laneX(next, 185), 185],
+        [laneX(next, 542), 542],
+        [laneX(u, 542), 542]
+      ], '#FFFFFF12')
+    }
 
     line(
-      laneX(u, LANE_TOP),
-      LANE_TOP,
-      laneX(u, LANE_BOTTOM),
-      LANE_BOTTOM,
-      '#CB9D762B',
-      1.2
+      laneX(u, 185),
+      185,
+      laneX(u, 542),
+      542,
+      '#956F4C38',
+      .9
     )
   }
 
+  // Light reflections.
+
   poly([
     [laneX(-.65, 185), 185],
-    [laneX(-.42, 185), 185],
-    [laneX(-.42, 542), 542],
+    [laneX(-.40, 185), 185],
+    [laneX(-.40, 542), 542],
     [laneX(-.65, 542), 542]
   ], '#FFFFFF18')
+
+  // Bowling lane arrows.
 
   for (let i = 0; i < 7; i++) {
     const u = (i - 3) * .19
@@ -824,14 +1026,21 @@ function drawLane() {
       [px, 397],
       [px - 5, 409],
       [px + 5, 409]
-    ], '#C79E8266')
+    ], '#98704F99')
   }
 
+  // Foul line.
+
   line(
-    laneX(-1, 480), 480,
-    laneX(1, 480), 480,
-    '#BA9479AA', 3
+    laneX(-1, 480),
+    480,
+    laneX(1, 480),
+    480,
+    '#916A4CBB',
+    3
   )
+
+  // Pin deck.
 
   round(
     cx - 132, 160,
@@ -854,88 +1063,117 @@ function drawLane() {
   for (let i = 0; i < 9; i++) {
     const px = cx - 112 + i * 28
 
-    const glowColor =
-      phase === 'roundEnd' && bannerTime > 0
+    const color =
+      phase === 'roundEnd' &&
+      bannerTime > 0
         ? '#FFE9A3'
-        : PIN_COLORS[i % 5]
+        : '#E8D8FA'
 
-    circle(px, 155, 5, glowColor)
+    circle(px, 155, 5, color)
     circle(px - 1, 153, 1.8, C.white)
   }
 }
 
 // ======================================================
-// BOWLING PIN DRAWING
+// REALISTIC BOWLING PIN DRAWING
 // ======================================================
 
 function drawPin(pin) {
   const pos = project(pin.u, pin.z)
 
-  const scale =
-    lerp(1.35, .72, clamp(pin.z, 0, 1))
+  const scale = lerp(
+    1.35,
+    .72,
+    clamp(pin.z, 0, 1)
+  )
 
-  const fallen =
-    pin.state === 'fallen' ||
-    pin.state === 'falling'
+  const falling =
+    pin.state === 'falling' ||
+    pin.state === 'fallen'
+
+  const tilt = falling
+    ? Math.abs(Math.sin(pin.angle))
+    : 0
+
+  // Ground contact shadow.
 
   oval(
-    pos.x,
+    pos.x + Math.sin(pin.angle) * 18,
     pos.y + 3,
-    fallen ? 22 : 11,
-    fallen ? 6 : 4,
-    '#8B6B7133'
+    11 + tilt * 17,
+    4 + tilt * 3,
+    '#473A3A44'
   )
 
   X.save()
-  X.translate(pos.x, pos.y)
 
-  if (fallen) {
+  X.translate(
+    pos.x,
+    pos.y - (pin.lift || 0)
+  )
+
+  if (falling) {
     X.rotate(pin.angle)
 
-    const flatten =
-      1 - Math.min(1, pin.fallTime / .55) * .20
-
-    X.scale(scale, scale * flatten)
+    X.scale(
+      scale,
+      scale * (1 - tilt * .12)
+    )
   } else {
     X.rotate(pin.wobble || 0)
     X.scale(scale, scale)
   }
 
+  // Real bowling pin silhouette.
+
   const body = gradient(
-    -15, 0, 15, 0,
-    ['#DDD4E5', '#FFFFFF', '#F9EAF1']
+    -17, 0, 17, 0,
+    [
+      '#B9B8BC',
+      '#E7E7EA',
+      '#FFFFFF',
+      '#F7F7F8',
+      '#A8A7AD'
+    ]
   )
 
   X.beginPath()
+
   X.moveTo(-10, 0)
 
   X.bezierCurveTo(
-    -20, -12,
-    -13, -27,
-    -7, -36
+    -19, -8,
+    -18, -22,
+    -11, -32
   )
 
   X.bezierCurveTo(
-    -3, -43,
-    -7, -48,
-    -8, -54
+    -7, -39,
+    -5, -43,
+    -7, -51
   )
 
   X.bezierCurveTo(
-    -13, -73,
-    13, -73,
-    8, -54
+    -11, -62,
+    -8, -70,
+    0, -72
   )
 
   X.bezierCurveTo(
-    7, -48,
-    3, -43,
-    7, -36
+    8, -70,
+    11, -62,
+    7, -51
   )
 
   X.bezierCurveTo(
-    13, -27,
-    20, -12,
+    5, -43,
+    7, -39,
+    11, -32
+  )
+
+  X.bezierCurveTo(
+    18, -22,
+    19, -8,
     10, 0
   )
 
@@ -944,32 +1182,54 @@ function drawPin(pin) {
   X.fillStyle = body
   X.fill()
 
-  X.strokeStyle = '#D6C5DD'
-  X.lineWidth = .9
+  X.strokeStyle = '#AAA8AF'
+  X.lineWidth = .8
   X.stroke()
 
+  // Traditional red neck stripes.
+
   round(
-    -7, -48,
-    14, 5, 2,
-    pin.color
+    -7.5, -49,
+    15, 5, 1.5,
+    gradient(
+      -8, 0, 8, 0,
+      ['#982C38', '#E34E59', '#A62C3A']
+    )
   )
 
   round(
-    -7, -40,
-    14, 4, 2,
-    pin.color
+    -7, -41,
+    14, 4, 1.5,
+    '#C74352'
   )
 
-  oval(-5, -60, 3, 5, '#FFFFFF')
-  oval(-7, -18, 3, 8, '#FFFFFFBB')
+  // Subtle highlights.
 
-  star(0, -17, 6, pin.color)
+  oval(
+    -3, -62,
+    2.5, 5,
+    '#FFFFFFCC'
+  )
+
+  oval(
+    -8, -20,
+    2.5, 9,
+    '#FFFFFF88'
+  )
+
+  // Flat pin base.
+
+  oval(
+    0, -.8,
+    10, 2,
+    '#AAA8AD'
+  )
 
   X.restore()
 }
 
 // ======================================================
-// BOWLING BALL DRAWING
+// REALISTIC BOWLING BALL DRAWING
 // ======================================================
 
 function drawBall(x, y, radius, rotation) {
@@ -977,24 +1237,28 @@ function drawBall(x, y, radius, rotation) {
 
   X.translate(x, y)
 
+  // Ground shadow.
+
   oval(
-    0, radius * .85,
-    radius * .85,
+    0,
+    radius * .88,
+    radius * .90,
     radius * .25,
-    '#6C547C30'
+    '#40304544'
   )
 
   const colors = BALL_COLORS[ballColor]
 
   const g = X.createRadialGradient(
-    -radius * .35,
+    -radius * .38,
     -radius * .45,
-    radius * .08,
-    0, 0, radius
+    radius * .04,
+    0, 0,
+    radius
   )
 
   g.addColorStop(0, colors[0])
-  g.addColorStop(.55, colors[1])
+  g.addColorStop(.42, colors[1])
   g.addColorStop(1, colors[2])
 
   circle(0, 0, radius, g)
@@ -1007,55 +1271,69 @@ function drawBall(x, y, radius, rotation) {
 
   X.rotate(rotation)
 
-  X.beginPath()
-  X.moveTo(-radius, radius * .4)
+  // Subtle marble pattern.
 
-  X.bezierCurveTo(
-    -radius * .2, -radius * .8,
-    radius * .4, radius * .9,
-    radius, -radius * .2
-  )
+  for (let i = 0; i < 3; i++) {
+    X.beginPath()
 
-  X.strokeStyle = '#FFFFFF35'
-  X.lineWidth = radius * .3
-  X.stroke()
+    X.moveTo(
+      -radius,
+      radius * (.2 + i * .25)
+    )
 
-  circle(
-    -radius * .22,
-    -radius * .25,
-    radius * .11,
-    colors[2]
-  )
+    X.bezierCurveTo(
+      -radius * .3,
+      -radius * .8,
+      radius * .4,
+      radius * .8,
+      radius,
+      -radius * .2
+    )
 
-  circle(
-    radius * .20,
-    -radius * .25,
-    radius * .11,
-    colors[2]
-  )
+    X.strokeStyle = '#FFFFFF20'
+    X.lineWidth = radius * .12
 
-  circle(
-    0,
-    radius * .12,
-    radius * .13,
-    colors[2]
-  )
+    X.stroke()
+  }
+
+  // Three recessed finger holes.
+
+  const holes = [
+    [-.24, -.25],
+    [.21, -.25],
+    [0, .14]
+  ]
+
+  for (const [hx, hy] of holes) {
+    const px = radius * hx
+    const py = radius * hy
+
+    circle(
+      px,
+      py,
+      radius * .115,
+      '#302A3E'
+    )
+
+    oval(
+      px,
+      py + radius * .04,
+      radius * .075,
+      radius * .045,
+      '#FFFFFF20'
+    )
+  }
 
   X.restore()
+
+  // Glossy surface reflection.
 
   oval(
     -radius * .30,
     -radius * .55,
-    radius * .30,
-    radius * .12,
+    radius * .29,
+    radius * .10,
     '#FFFFFFBB'
-  )
-
-  sparkle(
-    radius * .55,
-    -radius * .50,
-    radius * .14,
-    '#FFFFFF'
   )
 
   X.restore()
@@ -1079,6 +1357,7 @@ function createPins() {
 
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col <= row; col++) {
+
       const u =
         (col - row / 2) *
         settings.spacing +
@@ -1098,20 +1377,21 @@ function createPins() {
         angle: 0,
         targetAngle: 0,
 
+        angularVelocity: 0,
+
         wobble: 0,
         wobbleTime: 0,
 
         fallTime: 0,
         force: 0,
 
-        bounced: false,
+        lift: 0,
+        liftVelocity: 0,
 
+        bounced: false,
         state: 'standing',
 
-        color:
-          PIN_COLORS[
-            index % PIN_COLORS.length
-          ],
+        color: PIN_COLORS[index % PIN_COLORS.length],
 
         contacts: new Set()
       })
@@ -1125,18 +1405,9 @@ function createPins() {
 // ROUND INITIALIZATION
 // ======================================================
 
-function startRound() {
-  createPins()
-
-  attempt = 1
-  knockedThisRound = 0
-
-  phase = 'aim'
-  phaseTime = 0
-  aim = 0
-
-  ball = {
-    u: 0,
+function createBall(u = 0) {
+  return {
+    u,
     z: 0,
 
     vx: 0,
@@ -1150,14 +1421,26 @@ function startRound() {
 
     contacts: new Set()
   }
+}
+
+function startRound() {
+  createPins()
+
+  attempt = 1
+  knockedThisRound = 0
+
+  phase = 'aim'
+  phaseTime = 0
+
+  aim = 0
+  ball = createBall()
 
   banner = ''
   bannerTime = 0
 
-  message =
+  notify(
     'Move your cursor to aim, then click to bowl!'
-
-  messageColor = C.ink
+  )
 }
 
 function standingPins() {
@@ -1172,10 +1455,18 @@ function notify(value, color = C.ink) {
 }
 
 // ======================================================
-// CANDY PARTICLES
+// CELEBRATION PARTICLES
 // ======================================================
 
 function candyBurst(x, y, count = 25) {
+  const colors = [
+    C.pink,
+    C.purple,
+    C.mint,
+    C.yellow,
+    C.blue
+  ]
+
   for (let i = 0; i < count; i++) {
     particles.push({
       x,
@@ -1188,7 +1479,7 @@ function candyBurst(x, y, count = 25) {
 
       size: 3 + Math.random() * 5,
 
-      color: PIN_COLORS[i % 5],
+      color: colors[i % colors.length],
 
       rotation: Math.random() * TAU
     })
@@ -1215,8 +1506,7 @@ function drawParticles() {
   for (const p of particles) {
     X.save()
 
-    X.globalAlpha =
-      Math.min(1, p.life)
+    X.globalAlpha = Math.min(1, p.life)
 
     star(
       p.x,
@@ -1231,7 +1521,7 @@ function drawParticles() {
 }
 
 // ======================================================
-// REALISTIC ARCADE PIN PHYSICS
+// REALISTIC PIN IMPACT PHYSICS
 // ======================================================
 
 function knockPin(pin, dx, dz, force) {
@@ -1239,7 +1529,7 @@ function knockPin(pin, dx, dz, force) {
     return false
   }
 
-  // Weak impacts cause wobbling only.
+  // Weak impact only causes wobbling.
 
   if (force < settings.fallThreshold) {
     pin.wobbleTime = .65
@@ -1257,23 +1547,35 @@ function knockPin(pin, dx, dz, force) {
   const nz = dz / length
 
   pin.state = 'falling'
+
   pin.fallTime = 0
   pin.force = force
+
   pin.bounced = false
 
-  pin.vx = nx * force * .65
-  pin.vz = nz * force * .40
+  // Momentum transferred from ball or another pin.
+
+  pin.vx = nx * force * .72
+  pin.vz = nz * force * .42
 
   const direction =
     Math.abs(nx) > .05
       ? Math.sign(nx)
-      : Math.random() < .5 ? -1 : 1
+      : Math.random() < .5
+        ? -1
+        : 1
 
   pin.angle = pin.wobble || 0
 
   pin.targetAngle =
     direction *
-    (Math.PI / 2 + Math.random() * .15)
+    (Math.PI / 2 + Math.random() * .18)
+
+  pin.angularVelocity =
+    direction * (2.5 + force * 2.8)
+
+  pin.lift = 0
+  pin.liftVelocity = 0
 
   pin.wobble = 0
   pin.wobbleTime = 0
@@ -1283,16 +1585,11 @@ function knockPin(pin, dx, dz, force) {
 
   const pos = project(pin.u, pin.z)
 
+  // Keep original scoring.
+
   add(10, pos.x, pos.y - 15)
 
-  burst(
-    pos.x,
-    pos.y - 10,
-    pin.color,
-    5
-  )
-
-  // New clattering sound.
+  // No cartoon explosions during normal collisions.
 
   playBowlingSound('pin', force)
 
@@ -1307,6 +1604,7 @@ function checkBallCollision() {
   if (ball.gutter) return
 
   for (const pin of pins) {
+
     if (pin.state !== 'standing') continue
 
     if (ball.contacts.has(pin.id)) continue
@@ -1326,7 +1624,8 @@ function checkBallCollision() {
 
     const precision = clamp(
       1 - Math.abs(dx) / contactRadius,
-      0, 1
+      0,
+      1
     )
 
     const force =
@@ -1347,13 +1646,16 @@ function checkBallCollision() {
     )
 
     if (knocked) {
-      // Powerful first impact sound.
+
+      // Heavy first collision.
 
       if (!ball.hit) {
         playBowlingSound('impact', force)
       }
 
       ball.hit = true
+
+      // Ball loses momentum after collision.
 
       ball.energy = Math.max(
         .18,
@@ -1362,40 +1664,38 @@ function checkBallCollision() {
 
       ball.vz *= .89
 
+      // Ball deflects naturally.
+
       ball.vx -=
         Math.sign(directionX) *
         force * .065
 
-      const pos = project(pin.u, pin.z)
-
-      ring(
-        pos.x,
-        pos.y - 8,
-        18,
-        '#FFFFFF'
-      )
     } else {
+
       ball.energy *= .94
       ball.vz *= .96
 
       ball.vx -=
         Math.sign(directionX) * .025
 
-      sfx(190, .07, 'sine')
+      playBowlingSound('pin', .35)
     }
   }
 }
 
 // ======================================================
-// PIN-TO-PIN COLLISION
+// PIN-TO-PIN CHAIN COLLISION
 // ======================================================
 
 function checkPinCollision(pin) {
-  if (pin.force < .12) return
+  if (pin.force < .10) return
 
   for (const other of pins) {
+
     if (other === pin) continue
+
     if (other.state !== 'standing') continue
+
     if (pin.contacts.has(other.id)) continue
 
     const dx = other.u - pin.u
@@ -1406,9 +1706,11 @@ function checkPinCollision(pin) {
     const tilt =
       Math.abs(Math.sin(pin.angle))
 
+    // Falling pins occupy more horizontal space.
+
     const reach =
       settings.pinRadius * 2 +
-      tilt * .10
+      tilt * .16
 
     if (distance > reach) continue
 
@@ -1424,124 +1726,226 @@ function checkPinCollision(pin) {
       pin.force *
       (
         settings.name === 'Easy'
-          ? .72
+          ? .76
           : settings.name === 'Normal'
-            ? .60
-            : .50
+            ? .65
+            : .55
       )
 
-    knockPin(
+    const knocked = knockPin(
       other,
       dx,
       dz,
       transfer
     )
 
-    pin.force *= .60
-    pin.vx *= .65
-    pin.vz *= .65
+    if (knocked) {
+      playBowlingSound(
+        'pin',
+        transfer
+      )
+    }
+
+    // Energy lost through pin collision.
+
+    pin.force *= .65
+    pin.vx *= .68
+    pin.vz *= .68
   }
 }
 
 // ======================================================
-// UPDATE FALLING PINS
+// REALISTIC FALLING, SLIDING AND BOUNCING
 // ======================================================
 
 function updatePins(dt) {
-  for (const pin of pins) {
-    if (pin.state === 'standing') {
-      if (pin.wobbleTime > 0) {
-        pin.wobbleTime -= dt
+  const steps = 4
+  const subDt = dt / steps
 
-        pin.wobble =
-          Math.sin(pin.wobbleTime * 22) *
-          pin.wobbleTime * .20
-      } else {
-        pin.wobble = 0
+  for (let step = 0; step < steps; step++) {
+
+    for (const pin of pins) {
+
+      if (pin.state === 'standing') {
+
+        if (pin.wobbleTime > 0) {
+
+          pin.wobbleTime = Math.max(
+            0,
+            pin.wobbleTime - subDt
+          )
+
+          pin.wobble =
+            Math.sin(pin.wobbleTime * 22) *
+            pin.wobbleTime * .20
+
+        } else {
+          pin.wobble = 0
+        }
+
+        continue
       }
 
-      continue
-    }
+      if (pin.state !== 'falling') continue
 
-    if (pin.state !== 'falling') continue
+      pin.fallTime += subDt
 
-    pin.fallTime += dt
+      // Horizontal movement.
 
-    pin.u += pin.vx * dt
-    pin.z += pin.vz * dt
+      pin.u += pin.vx * subDt
+      pin.z += pin.vz * subDt
 
-    // Friction.
+      // Friction on polished wooden lane.
 
-    pin.vx *= Math.exp(-2.7 * dt)
-    pin.vz *= Math.exp(-2.5 * dt)
+      pin.vx *= Math.exp(-2.5 * subDt)
+      pin.vz *= Math.exp(-2.3 * subDt)
 
-    pin.force *= Math.exp(-1.1 * dt)
+      pin.force *= Math.exp(-1.05 * subDt)
 
-    if (Math.abs(pin.u) > 1.02) {
-      pin.u = clamp(
-        pin.u, -1.02, 1.02
+      // Collision with side walls.
+
+      if (Math.abs(pin.u) > 1.03) {
+
+        pin.u = clamp(
+          pin.u,
+          -1.03,
+          1.03
+        )
+
+        pin.vx *= -.25
+
+        playBowlingSound('pin', .25)
+      }
+
+      // Collision with rear pin deck.
+
+      if (pin.z > 1.05) {
+        pin.z = 1.05
+        pin.vz *= -.20
+      }
+
+      if (pin.z < .45) {
+        pin.z = .45
+        pin.vz *= -.15
+      }
+
+      // Gravity-assisted falling rotation.
+
+      if (!pin.bounced) {
+
+        const direction =
+          Math.sign(pin.targetAngle) || 1
+
+        pin.angularVelocity +=
+          direction * 4.5 * subDt
+
+        pin.angle +=
+          pin.angularVelocity * subDt
+
+        if (
+          Math.abs(pin.angle) >=
+          Math.abs(pin.targetAngle)
+        ) {
+
+          pin.angle = pin.targetAngle
+
+          pin.bounced = true
+
+          pin.angularVelocity *= -.18
+
+          pin.liftVelocity =
+            22 + pin.force * 25
+
+          playBowlingSound('bounce')
+        }
+
+      } else {
+
+        // Small physical rebound after floor impact.
+
+        const difference =
+          pin.targetAngle - pin.angle
+
+        pin.angularVelocity +=
+          difference * 55 * subDt
+
+        pin.angularVelocity *=
+          Math.exp(-8 * subDt)
+
+        pin.angle +=
+          pin.angularVelocity * subDt
+      }
+
+      // Vertical bounce.
+
+      if (
+        pin.lift > 0 ||
+        pin.liftVelocity > 0
+      ) {
+
+        pin.liftVelocity -= 240 * subDt
+
+        pin.lift +=
+          pin.liftVelocity * subDt
+
+        if (pin.lift <= 0) {
+
+          pin.lift = 0
+
+          if (
+            Math.abs(pin.liftVelocity) > 18
+          ) {
+
+            pin.liftVelocity *= -.18
+
+            playBowlingSound('settle')
+
+          } else {
+
+            pin.liftVelocity = 0
+          }
+        }
+      }
+
+      // Chain reaction between pins.
+
+      if (pin.fallTime < 1.05) {
+        checkPinCollision(pin)
+      }
+
+      const speed = Math.hypot(
+        pin.vx,
+        pin.vz
       )
 
-      pin.vx *= -.22
-    }
+      // Pins gradually stop moving.
 
-    if (pin.z > 1.03) {
-      pin.z = 1.03
-      pin.vz *= -.18
-    }
+      if (
+        (
+          pin.fallTime >= .85 &&
+          pin.bounced &&
+          speed < .045 &&
+          pin.lift === 0
+        ) ||
+        pin.fallTime >= 1.4
+      ) {
 
-    const fallProgress = clamp(
-      pin.fallTime / .55,
-      0, 1
-    )
+        pin.state = 'fallen'
 
-    const ease =
-      1 - Math.pow(1 - fallProgress, 3)
+        pin.angle = pin.targetAngle
 
-    pin.angle =
-      pin.targetAngle * ease
+        pin.vx = 0
+        pin.vz = 0
 
-    // Sound when the pin lands.
+        pin.force = 0
 
-    if (
-      pin.fallTime >= .55 &&
-      !pin.bounced
-    ) {
-      pin.bounced = true
+        pin.lift = 0
+        pin.liftVelocity = 0
 
-      playBowlingSound('bounce')
-    }
+        pin.angularVelocity = 0
 
-    // Small physical bounce.
-
-    if (
-      pin.fallTime > .55 &&
-      pin.fallTime < .90
-    ) {
-      const bounceTime =
-        pin.fallTime - .55
-
-      pin.angle +=
-        Math.sin(bounceTime * 22) *
-        Math.exp(-bounceTime * 8) *
-        .10
-    }
-
-    if (pin.fallTime < .95) {
-      checkPinCollision(pin)
-    }
-
-    // Keep fallen pins visible.
-
-    if (pin.fallTime >= 1.20) {
-      playBowlingSound('settle')
-
-      pin.state = 'fallen'
-      pin.angle = pin.targetAngle
-
-      pin.vx = 0
-      pin.vz = 0
-      pin.force = 0
+        playBowlingSound('settle')
+      }
     }
   }
 }
@@ -1573,42 +1977,31 @@ function rollBall() {
     pin => pin.state === 'standing'
   )
 
-  ball = {
-    u: aim,
-    z: 0,
-
-    vx: 0,
-    vz: settings.speed,
-
-    rotation: 0,
-    energy: 1,
-
-    hit: false,
-    gutter: false,
-
-    contacts: new Set()
-  }
+  ball = createBall(aim)
 
   phase = 'rolling'
   phaseTime = 0
 
   rollingSoundTimer = 0
 
-  notify('Here comes your candy ball!')
+  notify('Here comes your bowling ball!')
 
   playBowlingSound('release')
 }
 
 function updateBall(dt) {
-  const steps = 8
+  const steps = 10
   const subDt = dt / steps
 
   for (let i = 0; i < steps; i++) {
+
     ball.u += ball.vx * subDt
     ball.z += ball.vz * subDt
 
     ball.rotation +=
-      subDt * ball.vz * 9
+      subDt * ball.vz * 10
+
+    // Ball rolling friction.
 
     ball.vx *= Math.exp(-.65 * subDt)
     ball.vz *= Math.exp(-.12 * subDt)
@@ -1621,18 +2014,30 @@ function updateBall(dt) {
       Math.abs(ball.u) >
       1 - settings.physicalRadius * .35
     ) {
+
+      if (!ball.gutter) {
+        playThud(65, .15, .10)
+      }
+
       ball.gutter = true
 
       ball.u = clamp(
-        ball.u, -1.06, 1.06
+        ball.u,
+        -1.06,
+        1.06
       )
     }
+
+    // Detect pin collision.
 
     if (ball.z > .56) {
       checkBallCollision()
     }
 
+    // Ball reaches the end of the lane.
+
     if (ball.z >= 1.08) {
+
       phase = 'settling'
       phaseTime = 0
 
@@ -1647,20 +2052,26 @@ function updateBall(dt) {
 
 function celebrate(title, bonus) {
   banner = title
-  bannerTime = 2.6
+  bannerTime = CELEBRATION_DELAY
 
   add(bonus, W / 2, 270)
 
   confetti(
-    W / 2, 260, 65
+    W / 2,
+    260,
+    65
   )
 
   candyBurst(
-    W / 2, 270, 45
+    W / 2,
+    270,
+    45
   )
 
   ring(
-    W / 2, 270, 65,
+    W / 2,
+    270,
+    65,
     '#F4CF83'
   )
 
@@ -1672,21 +2083,30 @@ function celebrate(title, bonus) {
 }
 
 function finishAttempt() {
+
+  // Preserve accuracy calculation.
+
   if (ball.hit) {
+
     G.hits++
+
   } else {
+
     G.combo = 0
 
     playBowlingSound('miss')
   }
 
-  const remaining =
-    standingPins().length
+  const remaining = standingPins().length
+
+  // Strike or spare.
 
   if (remaining === 0) {
+
     streak++
 
     if (attempt === 1) {
+
       strikes++
 
       celebrate(
@@ -1698,7 +2118,9 @@ function finishAttempt() {
         'Amazing! All pins knocked down in one roll!',
         C.green
       )
+
     } else {
+
       spares++
 
       celebrate(
@@ -1718,9 +2140,10 @@ function finishAttempt() {
     return
   }
 
-  // Automatic second roll.
+  // Automatically prepare second ball.
 
   if (attempt === 1) {
+
     attempt = 2
 
     phase = 'betweenRolls'
@@ -1734,6 +2157,8 @@ function finishAttempt() {
 
     return
   }
+
+  // End current round.
 
   streak = 0
 
@@ -1764,7 +2189,7 @@ function drawHeader() {
   )
 
   text(
-    `${settings.name} Mode  /  Round ${roundNumber} of ${settings.rounds}`,
+    `${settings.name} Mode / Round ${roundNumber} of ${settings.rounds}`,
     52, 117, 12,
     C.muted, 600, 'left'
   )
@@ -1773,6 +2198,7 @@ function drawHeader() {
   const gap = 32
 
   for (let i = 0; i < settings.rounds; i++) {
+
     const active =
       i === roundNumber - 1
 
@@ -1839,6 +2265,7 @@ function drawScoreboard() {
 
   stats.forEach(
     ([label, value, color], i) => {
+
       const y = 238 + i * 40
 
       round(
@@ -1884,6 +2311,7 @@ function drawRoundPanel() {
   )
 
   for (let i = 0; i < 2; i++) {
+
     const x =
       W - 127 + i * 56
 
@@ -1943,6 +2371,7 @@ function drawBallSelector() {
   )
 
   for (let i = 0; i < 4; i++) {
+
     const x = 44 + i * 36
     const y = 482
 
@@ -1953,10 +2382,31 @@ function drawBallSelector() {
       )
     }
 
-    circle(
-      x, y, 14,
+    const g = X.createRadialGradient(
+      x - 4,
+      y - 5,
+      1,
+      x,
+      y,
+      14
+    )
+
+    g.addColorStop(
+      0,
+      BALL_COLORS[i][0]
+    )
+
+    g.addColorStop(
+      .5,
       BALL_COLORS[i][1]
     )
+
+    g.addColorStop(
+      1,
+      BALL_COLORS[i][2]
+    )
+
+    circle(x, y, 14, g)
 
     oval(
       x - 4,
@@ -1976,21 +2426,39 @@ function drawBallSelector() {
 }
 
 // ======================================================
+// SOUND CONTROL
+// ======================================================
+
+function drawSoundButton() {
+  button(
+    'sound',
+    soundEnabled
+      ? 'SOUND ON'
+      : 'SOUND OFF',
+    W - 177,
+    460,
+    155,
+    32,
+    '#E8DCF7'
+  )
+}
+
+// ======================================================
 // AIMING GUIDE
 // ======================================================
 
 function drawAim() {
   const pos = project(aim, 0)
 
-  // Only Easy mode has an aiming guideline.
+  // Easy mode aiming assistance.
 
   if (settings.guidance) {
+
     X.save()
 
     X.setLineDash([7, 8])
 
-    const target =
-      project(aim, .78)
+    const target = project(aim, .78)
 
     line(
       pos.x,
@@ -2051,7 +2519,7 @@ function drawBanner() {
   X.save()
 
   const scale =
-    1 + Math.sin(clock * 5) * .035
+    1 + Math.sin(clock * 5) * .025
 
   X.translate(W / 2, 365)
   X.scale(scale, scale)
@@ -2102,39 +2570,117 @@ function drawBanner() {
 }
 
 // ======================================================
-// AUTOMATIC SECOND ROLL INDICATOR
+// AUTOMATIC SECOND BALL INDICATOR
 // ======================================================
 
 function drawSecondRollIndicator() {
   if (phase !== 'betweenRolls') return
 
   panel(
-    W - 177, 392,
-    155, 50, 12
+    W - 177,
+    392,
+    155,
+    55,
+    12
   )
 
   text(
-    'SECOND ROLL',
-    W - 99, 406,
-    11, C.ink
+    'PREPARING BALL 2',
+    W - 99,
+    407,
+    11,
+    C.ink
   )
 
   round(
-    W - 163, 421,
-    127, 7, 4,
+    W - 163,
+    427,
+    127,
+    7,
+    4,
     '#EEE7F5'
   )
 
   round(
-    W - 163, 421,
-    127 * clamp(phaseTime / 1.5, 0, 1),
-    7, 4,
+    W - 163,
+    427,
+    127 * clamp(
+      phaseTime / SECOND_ROLL_DELAY,
+      0,
+      1
+    ),
+    7,
+    4,
     '#B59BDF'
   )
 }
 
 // ======================================================
-// FEEDBACK
+// AUTOMATIC NEXT ROUND - 2 SECONDS
+// ======================================================
+
+function drawNextRoundIndicator() {
+  if (phase !== 'roundEnd') return
+
+  const remaining = Math.max(
+    0,
+    NEXT_ROUND_DELAY - phaseTime
+  )
+
+  const finalRound =
+    roundNumber >= settings.rounds
+
+  panel(
+    W - 177,
+    392,
+    155,
+    55,
+    12
+  )
+
+  text(
+    finalRound
+      ? 'SHOWING RESULTS'
+      : 'NEXT ROUND',
+    W - 99,
+    405,
+    11,
+    C.ink
+  )
+
+  text(
+    `${Math.ceil(remaining)}s`,
+    W - 99,
+    420,
+    12,
+    C.green
+  )
+
+  round(
+    W - 163,
+    434,
+    127,
+    6,
+    3,
+    '#E8F0E9'
+  )
+
+  round(
+    W - 163,
+    434,
+    127 * clamp(
+      phaseTime / NEXT_ROUND_DELAY,
+      0,
+      1
+    ),
+    6,
+    3,
+    '#91C8A6'
+  )
+}
+
+// ======================================================
+// GAME FEEDBACK
 // ======================================================
 
 function drawFeedback() {
@@ -2149,28 +2695,11 @@ function drawFeedback() {
 
   text(
     message,
-    W / 2, 584,
-    12, messageColor,
+    W / 2,
+    584,
+    12,
+    messageColor,
     600
-  )
-}
-
-// ======================================================
-// NEXT ROUND BUTTON
-// ======================================================
-
-function drawNextButton() {
-  if (phase !== 'roundEnd') return
-  if (phaseTime < .8) return
-
-  button(
-    'next',
-    roundNumber >= settings.rounds
-      ? 'VIEW RESULTS'
-      : 'NEXT ROUND',
-    W - 177, 392,
-    155, 38,
-    '#CFE8D8'
   )
 }
 
@@ -2179,6 +2708,7 @@ function drawNextButton() {
 // ======================================================
 
 const dragon = {
+
   untimed: true,
 
   goal: 180,
@@ -2190,7 +2720,12 @@ const dragon = {
   hint:
     'Move your cursor to aim and click to roll the ball!',
 
+  // ====================================================
+  // INITIALIZE GAME
+  // ====================================================
+
   init() {
+
     settings = difficulty()
 
     roundNumber = 1
@@ -2209,15 +2744,13 @@ const dragon = {
     particles = []
     buttons = []
 
-    musicEnabled = true
-    musicTimer = .5
-    musicIndex = 0
-
     rollingSoundTimer = 0
+
     soundQueue = []
 
     lastPinSound = -10
-    lastSettleSound = -10
+
+    soundEnabled = true
 
     finished = false
 
@@ -2234,8 +2767,15 @@ const dragon = {
     startRound()
   },
 
+  // ====================================================
+  // UPDATE GAME
+  // ====================================================
+
   update(dt) {
+
     if (finished) return
+
+    dt = Math.min(dt, .05)
 
     clock += dt
     phaseTime += dt
@@ -2245,8 +2785,6 @@ const dragon = {
       bannerTime - dt
     )
 
-    // Music and enhanced sound effects.
-
     updateSoundQueue()
     updateRollingSound(dt)
 
@@ -2255,101 +2793,80 @@ const dragon = {
     // Mouse-controlled aiming.
 
     if (phase === 'aim') {
+
       aim = clamp(
         (M.sx - W / 2) / 285,
-        -.98, .98
+        -.98,
+        .98
       )
     }
+
+    // Update rolling ball.
 
     if (phase === 'rolling') {
       updateBall(dt)
     }
 
+    // Update realistic pin physics.
+
     updatePins(dt)
 
-    // Wait until all falling pins settle.
+    // Wait for all falling pins to settle.
 
     if (phase === 'settling') {
+
       const stillFalling =
         pins.some(
           pin => pin.state === 'falling'
         )
 
       if (
-        phaseTime >= 1.2 &&
+        phaseTime >= .65 &&
         !stillFalling
       ) {
         finishAttempt()
       }
     }
 
-    // Automatically prepare the second roll.
-    // No additional button click required.
+    // ================================================
+    // AUTOMATIC SECOND BALL
+    // ================================================
 
     if (phase === 'betweenRolls') {
-      if (phaseTime >= 1.5) {
+
+      if (phaseTime >= SECOND_ROLL_DELAY) {
+
         pins = pins.filter(
           pin => pin.state === 'standing'
         )
+
+        ball = createBall(aim)
 
         phase = 'aim'
         phaseTime = 0
 
         notify(
-          'Aim at the remaining pins!'
+          'Aim at the remaining pins and roll!'
         )
 
         playBowlingSound('ready')
       }
     }
-  },
 
-  click(x, y) {
-    if (finished) return
+    // ================================================
+    // AUTOMATIC NEXT ROUND AFTER 2 SECONDS
+    // ================================================
 
-    const target = buttons.find(
-      b => inside(x, y, b)
-    )
+    if (phase === 'roundEnd') {
 
-    // Interface buttons do not count
-    // towards bowling accuracy.
+      if (phaseTime >= NEXT_ROUND_DELAY) {
 
-    if (target) {
-      G.clicks = Math.max(
-        0,
-        G.clicks - 1
-      )
+        // Automatically display final results.
 
-      // Background music toggle.
+        if (roundNumber >= settings.rounds) {
 
-      if (target.id === 'music') {
-        musicEnabled = !musicEnabled
-        return
-      }
-
-      // Ball colour selection.
-
-      if (target.id.startsWith('ball-')) {
-        if (phase === 'aim') {
-          ballColor = Number(
-            target.id.split('-')[1]
-          )
-
-          sfx(650, .12, 'sine')
-        }
-
-        return
-      }
-
-      // Next round / final results.
-
-      if (target.id === 'next') {
-        if (phase !== 'roundEnd') return
-
-        if (
-          roundNumber >= settings.rounds
-        ) {
           finished = true
+
           soundQueue = []
 
           finishGame()
@@ -2357,20 +2874,76 @@ const dragon = {
           return
         }
 
+        // Start next round automatically.
+
         roundNumber++
 
         startRound()
 
         playBowlingSound('ready')
+      }
+    }
+  },
+
+  // ====================================================
+  // MOUSE CLICK CONTROL
+  // ====================================================
+
+  click(x, y) {
+
+    if (finished) return
+
+    unlockAudio()
+
+    const target = buttons.find(
+      b => inside(x, y, b)
+    )
+
+    // Interface clicks do not affect accuracy.
+
+    if (target) {
+
+      G.clicks = Math.max(
+        0,
+        G.clicks - 1
+      )
+
+      // Toggle sound effects.
+
+      if (target.id === 'sound') {
+
+        soundEnabled = !soundEnabled
+
+        if (!soundEnabled) {
+          soundQueue = []
+        }
+
+        return
+      }
+
+      // Select ball colour.
+
+      if (target.id.startsWith('ball-')) {
+
+        if (phase === 'aim') {
+
+          ballColor = Number(
+            target.id.split('-')[1]
+          )
+
+          if (soundEnabled) {
+            sfx(650, .12, 'sine')
+          }
+        }
 
         return
       }
     }
 
-    // Prevent extra clicks while the
-    // ball or pins are moving.
+    // Prevent accidental clicking during animation.
 
     if (phase !== 'aim') {
+
       G.clicks = Math.max(
         0,
         G.clicks - 1
@@ -2379,8 +2952,7 @@ const dragon = {
       return
     }
 
-    // Only clicks inside the bowling area
-    // trigger a roll.
+    // Only clicks within bowling lane roll the ball.
 
     if (
       x < W / 2 - 300 ||
@@ -2388,6 +2960,7 @@ const dragon = {
       y < 155 ||
       y > 565
     ) {
+
       G.clicks = Math.max(
         0,
         G.clicks - 1
@@ -2398,25 +2971,34 @@ const dragon = {
 
     aim = clamp(
       (x - W / 2) / 285,
-      -.98, .98
+      -.98,
+      .98
     )
 
     rollBall()
   },
 
+  // ====================================================
+  // DRAW BACKGROUND
+  // ====================================================
+
   bg(t) {
     drawBackground(t)
   },
 
+  // ====================================================
+  // DRAW GAME
+  // ====================================================
+
   draw() {
+
     X.save()
 
     buttons = []
 
     drawLane()
 
-    // Draw standing pins, fallen pins
-    // and moving ball in depth order.
+    // Draw objects according to perspective depth.
 
     const objects = pins.map(pin => ({
       type: 'pin',
@@ -2425,6 +3007,7 @@ const dragon = {
     }))
 
     if (phase === 'rolling') {
+
       objects.push({
         type: 'ball',
         z: ball.z
@@ -2436,9 +3019,13 @@ const dragon = {
     )
 
     for (const object of objects) {
+
       if (object.type === 'pin') {
+
         drawPin(object.pin)
+
       } else {
+
         const pos = ballPosition()
 
         drawBall(
@@ -2450,17 +3037,26 @@ const dragon = {
       }
     }
 
+    // Display aiming ball.
+
     if (phase === 'aim') {
       drawAim()
     }
+
+    // Game interface.
 
     drawHeader()
     drawScoreboard()
     drawRoundPanel()
     drawBallSelector()
+    drawSoundButton()
+
+    // Automatic progression indicators.
 
     drawSecondRollIndicator()
-    drawNextButton()
+    drawNextRoundIndicator()
+
+    // Celebration effects.
 
     drawParticles()
     drawBanner()

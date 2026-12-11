@@ -2,12 +2,12 @@
 import {
   X, W, H, M, G,
   add, burst, confetti, ring,
-  sfx, finishGame
+  sfx, finishGame, isMuted
 } from '../engine/engine'
 
 // ==================================================
-// LITTLE PET DAYCARE
-// MOTRIX GAME CENTRE
+// MOTRIX - LITTLE PET DAYCARE
+// PROCEDURAL ANIMAL SOUND EDITION
 // ==================================================
 
 const C = {
@@ -36,7 +36,7 @@ const PETS = [
     room: '#E1EEE4'
   },
   {
-    name: 'Luna',
+    name: 'Habuk',
     type: 'Kitten',
     fur: '#B8B1CB',
     light: '#EEE8F3',
@@ -44,7 +44,7 @@ const PETS = [
     room: '#EEE5F3'
   },
   {
-    name: 'Bunny',
+    name: 'Lily',
     type: 'Rabbit',
     fur: '#F1DDD0',
     light: '#FFF5EB',
@@ -52,7 +52,7 @@ const PETS = [
     room: '#F4E6E3'
   },
   {
-    name: 'Peanut',
+    name: 'Kacang',
     type: 'Hamster',
     fur: '#D9AD75',
     light: '#FFF0D2',
@@ -100,6 +100,10 @@ const TOOLS = [
   }
 ]
 
+// ==================================================
+// GAME STATE
+// ==================================================
+
 let settings
 let petIndex
 let step
@@ -122,6 +126,411 @@ let groomed
 let decorated
 
 // ==================================================
+// ANIMAL AUDIO SYSTEM
+// NO MP3 OR EXTERNAL FILES REQUIRED
+// ==================================================
+
+let audioContext = null
+let audioMaster = null
+let animalTimer = 2
+let soundBusyUntil = 0
+
+const puppyAudio = new Audio('/sounds/puppy.mp3')
+const kittenAudio = new Audio('/sounds/kitten.mp3')
+
+puppyAudio.volume = 0.35
+kittenAudio.volume = 0.45
+
+puppyAudio.preload = 'auto'
+kittenAudio.preload = 'auto'
+
+puppyAudio.loop = false
+kittenAudio.loop = false
+
+function initAudio() {
+  if (isMuted()) return false
+
+  try {
+    if (!audioContext) {
+      const AudioClass =
+        window.AudioContext ||
+        window.webkitAudioContext
+
+      if (!AudioClass) return false
+
+      audioContext = new AudioClass()
+
+      audioMaster = audioContext.createGain()
+      audioMaster.gain.value = 0.45
+
+      audioMaster.connect(
+        audioContext.destination
+      )
+    }
+
+    if (audioContext.state === 'suspended') {
+      audioContext.resume().catch(() => {})
+    }
+
+    return true
+
+  } catch {
+    return false
+  }
+}
+
+function stopAnimalSound() {
+  // Stop real animal sounds
+
+  puppyAudio.pause()
+  puppyAudio.currentTime = 0
+
+  kittenAudio.pause()
+  kittenAudio.currentTime = 0
+
+  // Stop generated sounds
+
+  const ctx = audioContext
+
+  if (audioMaster) {
+    audioMaster.disconnect()
+  }
+
+  audioContext = null
+  audioMaster = null
+  soundBusyUntil = 0
+
+  if (ctx && ctx.state !== 'closed') {
+    ctx.close().catch(() => {})
+  }
+}
+
+// ==================================================
+// VOCAL SOUND GENERATOR
+// ==================================================
+
+function voice(
+  frequencies,
+  duration,
+  delay = 0,
+  volume = 0.15,
+  type = 'triangle',
+  formant = 1000
+) {
+  if (!audioContext || !audioMaster) return
+
+  const ctx = audioContext
+  const start = ctx.currentTime + delay
+  const end = start + duration
+
+  const osc = ctx.createOscillator()
+  const filter = ctx.createBiquadFilter()
+  const gain = ctx.createGain()
+
+  osc.type = type
+
+  frequencies.forEach((freq, i) => {
+    const t =
+      start +
+      duration * i /
+      Math.max(1, frequencies.length - 1)
+
+    if (i === 0) {
+      osc.frequency.setValueAtTime(freq, t)
+    } else {
+      osc.frequency.exponentialRampToValueAtTime(
+        freq, t
+      )
+    }
+  })
+
+  filter.type = 'lowpass'
+  filter.frequency.value = formant
+  filter.Q.value = 1.4
+
+  gain.gain.setValueAtTime(0.001, start)
+
+  gain.gain.exponentialRampToValueAtTime(
+    volume,
+    start + Math.min(0.04, duration / 3)
+  )
+
+  gain.gain.exponentialRampToValueAtTime(
+    0.001, end
+  )
+
+  osc.connect(filter)
+  filter.connect(gain)
+  gain.connect(audioMaster)
+
+  osc.start(start)
+  osc.stop(end + 0.01)
+
+  osc.onended = () => {
+    osc.disconnect()
+    filter.disconnect()
+    gain.disconnect()
+  }
+}
+
+// ==================================================
+// NATURAL BREATH / WATER / TEXTURE SOUND
+// ==================================================
+
+function noiseSound(
+  duration = 0.2,
+  delay = 0,
+  volume = 0.1,
+  frequency = 1200
+) {
+  if (!audioContext || !audioMaster) return
+
+  const ctx = audioContext
+  const length = Math.max(
+    1,
+    Math.floor(ctx.sampleRate * duration)
+  )
+
+  const buffer = ctx.createBuffer(
+    1, length, ctx.sampleRate
+  )
+
+  const data = buffer.getChannelData(0)
+
+  let previous = 0
+
+  for (let i = 0; i < length; i++) {
+    const random = Math.random() * 2 - 1
+
+    previous =
+      previous * 0.65 + random * 0.35
+
+    data[i] = previous
+  }
+
+  const source = ctx.createBufferSource()
+  const filter = ctx.createBiquadFilter()
+  const gain = ctx.createGain()
+
+  source.buffer = buffer
+
+  filter.type = 'bandpass'
+  filter.frequency.value = frequency
+  filter.Q.value = 0.7
+
+  const start = ctx.currentTime + delay
+
+  gain.gain.setValueAtTime(0.001, start)
+
+  gain.gain.linearRampToValueAtTime(
+    volume,
+    start + duration * 0.2
+  )
+
+  gain.gain.exponentialRampToValueAtTime(
+    0.001,
+    start + duration
+  )
+
+  source.connect(filter)
+  filter.connect(gain)
+  gain.connect(audioMaster)
+
+  source.start(start)
+  source.stop(start + duration)
+
+  source.onended = () => {
+    source.disconnect()
+    filter.disconnect()
+    gain.disconnect()
+  }
+}
+
+// ==================================================
+// PUPPY BARK
+// ==================================================
+function puppySound() {
+  if (isMuted()) return
+
+  if (!puppyAudio.paused && !puppyAudio.ended) {
+    return
+  }
+
+  puppyAudio.currentTime = 0
+
+  puppyAudio.play().catch(() => {})
+}
+
+// ==================================================
+// KITTEN MEOW
+// ==================================================
+
+function kittenSound() {
+  if (isMuted()) return
+
+  if (!kittenAudio.paused && !kittenAudio.ended) {
+    return
+  }
+
+  kittenAudio.currentTime = 0
+
+  kittenAudio.play().catch(() => {})
+}
+// ==================================================
+// RABBIT SNIFFING
+// ==================================================
+
+function rabbitSound() {
+  for (let i = 0; i < 3; i++) {
+    noiseSound(
+      0.13,
+      i * 0.22,
+      0.13,
+      1500 + i * 150
+    )
+  }
+}
+
+// ==================================================
+// HAMSTER SQUEAK
+// ==================================================
+
+function hamsterSound() {
+  for (let i = 0; i < 3; i++) {
+    voice(
+      [1100, 1800, 1350, 900],
+      0.14,
+      i * 0.23,
+      0.09,
+      'sine',
+      2400
+    )
+  }
+}
+
+// ==================================================
+// PLAY CURRENT ANIMAL
+// ==================================================
+
+function playAnimalSound() {
+  if (finished || isMuted()) return
+
+  const pet = PETS[petIndex]
+
+  if (!pet || !initAudio()) return
+
+  if (audioContext.state !== 'running') {
+    animalTimer = 1
+    return
+  }
+
+  if (audioContext.currentTime < soundBusyUntil) {
+    return
+  }
+
+  soundBusyUntil =
+    audioContext.currentTime + 1.1
+
+  switch (pet.type) {
+    case 'Puppy':
+      puppySound()
+      break
+
+    case 'Kitten':
+      kittenSound()
+      break
+
+    case 'Rabbit':
+      rabbitSound()
+      break
+
+    case 'Hamster':
+      hamsterSound()
+      break
+  }
+
+  animalTimer = 3 + Math.random() * 3
+}
+
+function updateAnimalSound(dt) {
+  if (finished || isMuted()) return
+
+  animalTimer -= dt
+
+  if (animalTimer <= 0) {
+    animalTimer = 1
+    playAnimalSound()
+  }
+}
+
+// ==================================================
+// CARE TOOL SOUND EFFECTS
+// ==================================================
+
+function playCareSound(id) {
+  if (isMuted() || !initAudio()) return
+
+  if (audioContext.state !== 'running') return
+
+  if (id === 'soap') {
+    for (let i = 0; i < 5; i++) {
+      voice(
+        [450 + i * 130, 950 + i * 100],
+        0.1,
+        i * 0.11,
+        0.06,
+        'sine',
+        2500
+      )
+    }
+  }
+
+  else if (id === 'shower') {
+    noiseSound(
+      0.85, 0,
+      0.16, 2200
+    )
+  }
+
+  else if (id === 'dryer') {
+    noiseSound(
+      0.8, 0,
+      0.12, 450
+    )
+  }
+
+  else if (id === 'food') {
+    for (let i = 0; i < 4; i++) {
+      noiseSound(
+        0.12,
+        i * 0.16,
+        0.13,
+        850
+      )
+    }
+  }
+
+  else if (id === 'brush') {
+    for (let i = 0; i < 3; i++) {
+      noiseSound(
+        0.18,
+        i * 0.24,
+        0.09,
+        1100
+      )
+    }
+  }
+
+  else if (id === 'bow') {
+    voice(
+      [650, 950, 1300],
+      0.25, 0,
+      0.08, 'sine'
+    )
+  }
+}
+
+// ==================================================
 // DIFFICULTY
 // ==================================================
 
@@ -139,7 +548,10 @@ function difficulty() {
     return {
       name: 'Hard',
       pets: 4,
-      tasks: ['soap', 'shower', 'dryer', 'brush', 'food'],
+      tasks: [
+        'soap', 'shower',
+        'dryer', 'brush', 'food'
+      ],
       guidance: false
     }
   }
@@ -147,7 +559,10 @@ function difficulty() {
   return {
     name: 'Normal',
     pets: 3,
-    tasks: ['soap', 'shower', 'dryer', 'food'],
+    tasks: [
+      'soap', 'shower',
+      'dryer', 'food'
+    ],
     guidance: false
   }
 }
@@ -284,13 +699,18 @@ function button(id, label, x, y, w, h) {
     hover(b) ? C.darkGreen : C.green
   )
 
-  text(label, x + w / 2, y + h / 2, 15, C.white, 800)
+  text(
+    label,
+    x + w / 2,
+    y + h / 2,
+    15, C.white, 800
+  )
 
   buttons.push(b)
 }
 
 // ==================================================
-// TOOL ILLUSTRATIONS
+// SOAP
 // ==================================================
 
 function drawSoap(x, y, s) {
@@ -305,11 +725,14 @@ function drawSoap(x, y, s) {
   circle(-20, -25, 10, '#D4EDF5')
   circle(6, -30, 13, '#E3F4F8')
   circle(26, -19, 8, '#C4E4EF')
-
   circle(2, -34, 4, C.white)
 
   X.restore()
 }
+
+// ==================================================
+// SHOWER
+// ==================================================
 
 function drawShower(x, y, s) {
   X.save()
@@ -329,8 +752,10 @@ function drawShower(x, y, s) {
   X.save()
   X.translate(12, -19)
   X.rotate(-.4)
+
   oval(0, 0, 23, 10, '#9DBCC2')
   oval(0, 5, 21, 7, '#CDE1E4')
+
   X.restore()
 
   for (let i = 0; i < 4; i++) {
@@ -342,6 +767,10 @@ function drawShower(x, y, s) {
 
   X.restore()
 }
+
+// ==================================================
+// DRYER
+// ==================================================
 
 function drawDryer(x, y, s) {
   X.save()
@@ -366,6 +795,10 @@ function drawDryer(x, y, s) {
 
   X.restore()
 }
+
+// ==================================================
+// FOOD
+// ==================================================
 
 function drawFood(x, y, s) {
   X.save()
@@ -400,6 +833,10 @@ function drawFood(x, y, s) {
   X.restore()
 }
 
+// ==================================================
+// BRUSH
+// ==================================================
+
 function drawBrush(x, y, s) {
   X.save()
   X.translate(x, y)
@@ -421,6 +858,10 @@ function drawBrush(x, y, s) {
 
   X.restore()
 }
+
+// ==================================================
+// BOW
+// ==================================================
 
 function drawBow(x, y, s) {
   X.save()
@@ -462,36 +903,56 @@ function drawPet(x, y, s = 1) {
   const happy = complete || happiness >= 75
 
   X.save()
-  X.translate(x, y + Math.sin(clock * 2) * 2)
+
+  X.translate(
+    x,
+    y + Math.sin(clock * 2) * 2
+  )
+
   X.scale(s, s)
 
-  // Ground shadow
   oval(0, 106, 100, 13, '#00000012')
 
   // Animated tail
+
   X.save()
   X.translate(58, 54)
-  X.rotate(Math.sin(clock * (happy ? 7 : 2)) * .18)
 
-  X.beginPath()
-  X.moveTo(0, 0)
-  X.quadraticCurveTo(70, -20, 53, -65)
-  X.strokeStyle = pet.fur
-  X.lineWidth = 23
-  X.lineCap = 'round'
-  X.stroke()
+  X.rotate(
+    Math.sin(clock * (happy ? 7 : 2)) * .18
+  )
+
+  if (pet.type === 'Rabbit') {
+    circle(15, 0, 23, pet.light)
+  }
+
+  else if (pet.type === 'Hamster') {
+    circle(10, 10, 9, pet.dark)
+  }
+
+  else {
+    X.beginPath()
+    X.moveTo(0, 0)
+    X.quadraticCurveTo(70, -20, 53, -65)
+
+    X.strokeStyle = pet.fur
+    X.lineWidth = 23
+    X.lineCap = 'round'
+    X.stroke()
+  }
 
   X.restore()
 
   // Body
+
   oval(0, 49, 67, 58, pet.fur)
   oval(0, 58, 40, 42, pet.light)
 
-  // Feet
   oval(-43, 94, 29, 17, pet.light)
   oval(43, 94, 29, 17, pet.light)
 
-  // Ears
+  // Puppy ears
+
   if (pet.type === 'Puppy') {
     X.save()
     X.translate(-65, -40)
@@ -505,6 +966,8 @@ function drawPet(x, y, s = 1) {
     oval(0, 0, 28, 54, pet.dark)
     X.restore()
   }
+
+  // Kitten ears
 
   else if (pet.type === 'Kitten') {
     poly([
@@ -532,33 +995,41 @@ function drawPet(x, y, s = 1) {
     ], C.pink)
   }
 
+  // Rabbit ears
+
   else if (pet.type === 'Rabbit') {
     X.save()
     X.translate(-32, -101)
     X.rotate(-.16)
+
     oval(0, -20, 20, 57, pet.fur)
     oval(0, -20, 10, 43, '#E7B6BE')
+
     X.restore()
 
     X.save()
     X.translate(32, -101)
     X.rotate(.16)
+
     oval(0, -20, 20, 57, pet.fur)
     oval(0, -20, 10, 43, '#E7B6BE')
+
     X.restore()
   }
+
+  // Hamster ears
 
   else {
     circle(-56, -86, 25, pet.dark)
     circle(56, -86, 25, pet.dark)
+
     circle(-56, -86, 15, C.pink)
     circle(56, -86, 15, C.pink)
   }
 
   // Head
-  oval(0, -38, 79, 69, pet.fur)
 
-  // Face markings
+  oval(0, -38, 79, 69, pet.fur)
   oval(0, -11, 45, 32, pet.light)
 
   if (pet.type === 'Hamster') {
@@ -566,20 +1037,28 @@ function drawPet(x, y, s = 1) {
     oval(48, -8, 29, 27, pet.light)
   }
 
-  // Blinking and happy eyes
+  // Eyes
+
   const blink = clock % 4.5 > 4.35
 
   if (happy || blink) {
     for (const px of [-31, 31]) {
       X.beginPath()
       X.moveTo(px - 10, -43)
-      X.quadraticCurveTo(px, -59, px + 10, -43)
+
+      X.quadraticCurveTo(
+        px, -59,
+        px + 10, -43
+      )
+
       X.strokeStyle = '#51453E'
       X.lineWidth = 4
       X.lineCap = 'round'
       X.stroke()
     }
-  } else {
+  }
+
+  else {
     for (const px of [-31, 31]) {
       oval(px, -44, 10, 14, '#51453E')
       circle(px + 3, -49, 3.5, C.white)
@@ -587,29 +1066,50 @@ function drawPet(x, y, s = 1) {
   }
 
   // Nose
+
   oval(0, -21, 12, 8, '#62504A')
 
   // Mouth
+
   X.beginPath()
   X.moveTo(0, -13)
   X.lineTo(0, -5)
   X.quadraticCurveTo(-10, 8, -19, -3)
+
   X.moveTo(0, -5)
   X.quadraticCurveTo(10, 8, 19, -3)
+
   X.strokeStyle = '#62504A'
   X.lineWidth = 3
   X.stroke()
 
-  if (happy) {
+  // Animate mouth during animal sounds
+
+  const speaking =
+    audioContext &&
+    audioContext.state === 'running' &&
+    audioContext.currentTime < soundBusyUntil
+
+  if (speaking) {
+    const mouthSize =
+      5 + Math.abs(Math.sin(clock * 15)) * 7
+
+    oval(0, 8, 11, mouthSize, '#A86670')
+    oval(0, 12, 6, 4, '#EBA7B3')
+  }
+
+  else if (happy) {
     oval(0, 8, 12, 9, '#A86670')
     oval(0, 12, 8, 5, '#EBA7B3')
   }
 
   // Rosy cheeks
+
   oval(-53, -19, 13, 7, '#E9A6A5')
   oval(53, -19, 13, 7, '#E9A6A5')
 
   // Whiskers
+
   if (pet.type !== 'Puppy') {
     for (let i = 0; i < 3; i++) {
       line([
@@ -625,6 +1125,7 @@ function drawPet(x, y, s = 1) {
   }
 
   // Dirty fur
+
   if (dirt) {
     const spots = [
       [-49, -65],
@@ -636,11 +1137,18 @@ function drawPet(x, y, s = 1) {
 
     spots.forEach(([px, py], i) => {
       oval(px, py, 13, 8, '#9F795B')
-      circle(px + 8, py - 7, 4 + i % 3, '#B18B6D')
+
+      circle(
+        px + 8,
+        py - 7,
+        4 + i % 3,
+        '#B18B6D'
+      )
     })
   }
 
   // Soap bubbles
+
   if (soapy) {
     for (let i = 0; i < 24; i++) {
       const px = -64 + (i * 37) % 130
@@ -658,6 +1166,7 @@ function drawPet(x, y, s = 1) {
   }
 
   // Water droplets
+
   if (wet) {
     for (let i = 0; i < 8; i++) {
       const px = -55 + (i * 29) % 110
@@ -698,9 +1207,12 @@ function drawRoom() {
   X.fillStyle = '#F6F1E8'
   X.fillRect(0, 0, W, 65)
 
-  // Wallpaper details
   for (let i = 0; i < 12; i++) {
-    round(i * 90, 65, 2, 365, 1, '#FFFFFF50')
+    round(
+      i * 90, 65,
+      2, 365, 1,
+      '#FFFFFF50'
+    )
   }
 
   X.fillStyle = C.wood
@@ -718,7 +1230,12 @@ function drawRoom() {
 
 function drawWindow(x, y) {
   round(x, y, 105, 123, 38, '#C6D8CC')
-  round(x + 6, y + 6, 93, 111, 33, '#C4E4EE')
+
+  round(
+    x + 6, y + 6,
+    93, 111, 33,
+    '#C4E4EE'
+  )
 
   circle(x + 73, y + 31, 15, '#FFF1B9')
 
@@ -786,7 +1303,9 @@ function drawHeader() {
 
     if (i < petIndex) {
       text('✓', px, 102, 20, C.green, 800)
-    } else {
+    }
+
+    else {
       text(i + 1, px, 102, 15, C.ink, 800)
     }
   }
@@ -794,7 +1313,8 @@ function drawHeader() {
   round(32, 142, 896, 6, 3, '#D6E2D7')
 
   const progress =
-    (petIndex + step / tasks.length) / settings.pets
+    (petIndex + step / tasks.length) /
+    settings.pets
 
   if (progress > 0) {
     round(
@@ -806,7 +1326,7 @@ function drawHeader() {
 }
 
 // ==================================================
-// PET CARE CHECKLIST
+// CHECKLIST
 // ==================================================
 
 function drawChecklist() {
@@ -814,7 +1334,11 @@ function drawChecklist() {
 
   panel(32, 160, 250, 273, '#FFFDF8')
 
-  text(pet.name, 50, 182, 24, C.ink, 800, 'left')
+  text(
+    pet.name,
+    50, 182, 24,
+    C.ink, 800, 'left'
+  )
 
   text(
     `Your little ${pet.type.toLowerCase()}`,
@@ -896,7 +1420,7 @@ function drawChecklist() {
 }
 
 // ==================================================
-// PET CARE STATION
+// CARE STATION
 // ==================================================
 
 function drawStation() {
@@ -919,19 +1443,15 @@ function drawStation() {
   drawWindow(328, 205)
   drawShelf(794, 231)
 
-  // Soft rug
   oval(613, 394, 142, 22, '#D1B7A6')
   oval(613, 390, 140, 21, '#F6E9DB')
 
-  // Pet
   drawPet(613, 312, .76)
 
-  // Feeding bowl
   if (fed) {
     drawFood(745, 387, .65)
   }
 
-  // Status label
   round(320, 180, 118, 25, 8, C.white)
 
   text(
@@ -944,6 +1464,7 @@ function drawStation() {
           : wet
             ? 'Wet fur'
             : 'Feeling good',
+
     379, 192.5, 11,
     C.darkGreen, 700
   )
@@ -1012,8 +1533,11 @@ function drawEffects() {
     for (let i = 0; i < 6; i++) {
       const a = i * Math.PI / 3
 
-      const px = 613 + Math.cos(a) * (65 + p * 40)
-      const py = 295 + Math.sin(a) * 45 - p * 25
+      const px =
+        613 + Math.cos(a) * (65 + p * 40)
+
+      const py =
+        295 + Math.sin(a) * 45 - p * 25
 
       if (effect === 'food') {
         heart(px, py, .5, C.pink)
@@ -1046,17 +1570,23 @@ function drawTools() {
       h: 100
     }
 
-    const used = tasks.slice(0, step).includes(tool.id)
+    const used =
+      tasks.slice(0, step).includes(tool.id)
 
     const active =
       !complete &&
       current === tool.id &&
       settings.guidance
 
-    round(x, y + 3, cardW, 100, 12, '#C8B6A5')
+    round(
+      x, y + 3,
+      cardW, 100, 12,
+      '#C8B6A5'
+    )
 
     round(
       x, y, cardW, 100, 12,
+
       used
         ? C.mint
         : active
@@ -1064,6 +1594,7 @@ function drawTools() {
           : hover(b) && !complete
             ? tool.color
             : C.white,
+
       active ? '#D9B46C' : C.border
     )
 
@@ -1087,6 +1618,7 @@ function drawTools() {
         : active
           ? 'USE THIS'
           : 'SELECT',
+
       x + cardW / 2,
       y + 89,
       9,
@@ -1134,17 +1666,22 @@ function drawFeedback() {
 }
 
 // ==================================================
-// GAME LOGIC
+// START PET
 // ==================================================
 
 function startPet() {
+  stopAnimalSound()
+
+  animalTimer = 1.5
+
   tasks = [...settings.tasks]
 
-  // Randomise tool positions for every new pet
   shuffledTools = [...TOOLS]
 
   for (let i = shuffledTools.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
+    const j = Math.floor(
+      Math.random() * (i + 1)
+    )
 
     ;[shuffledTools[i], shuffledTools[j]] = [
       shuffledTools[j],
@@ -1168,8 +1705,14 @@ function startPet() {
   error = false
 
   message =
-    `${PETS[petIndex].name} needs your help! ${TOOLS.find(t => t.id === tasks[0]).instruction}`
+    `${PETS[petIndex].name} needs your help! ${
+      TOOLS.find(t => t.id === tasks[0]).instruction
+    }`
 }
+
+// ==================================================
+// USE CARE TOOL
+// ==================================================
 
 function useTool(id, x, y) {
   if (complete) return
@@ -1180,7 +1723,10 @@ function useTool(id, x, y) {
     error = true
 
     message =
-      `Try the ${TOOLS.find(t => t.id === required).name.toLowerCase()} first!`
+      `Try the ${
+        TOOLS.find(t => t.id === required)
+          .name.toLowerCase()
+      } first!`
 
     sfx(250, .12)
 
@@ -1190,6 +1736,10 @@ function useTool(id, x, y) {
   error = false
   effect = id
   effectTime = 1.1
+
+  // Play care tool audio
+
+  playCareSound(id)
 
   if (id === 'soap') {
     dirt = false
@@ -1208,10 +1758,15 @@ function useTool(id, x, y) {
 
   else if (id === 'food') {
     fed = true
+
+    // Happy reaction after feeding
+
+    animalTimer = 0.8
   }
 
   else if (id === 'brush') {
     groomed = true
+    animalTimer = 0.8
   }
 
   else if (id === 'bow') {
@@ -1225,7 +1780,11 @@ function useTool(id, x, y) {
   burst(613, 300, C.pink, 14)
   ring(613, 300, 45, C.white)
 
-  sfx(750 + step * 100, .15, 'triangle')
+  sfx(
+    750 + step * 100,
+    .15,
+    'triangle'
+  )
 
   step++
 
@@ -1244,6 +1803,10 @@ function useTool(id, x, y) {
 
     sfx(1200, .35, 'triangle')
 
+    // Happy animal reaction
+
+    animalTimer = 0.5
+
     message =
       `Wonderful! ${PETS[petIndex].name} is clean, full and happy!`
 
@@ -1254,7 +1817,8 @@ function useTool(id, x, y) {
     t => t.id === tasks[step]
   )
 
-  message = `Great job! ${next.instruction}`
+  message =
+    `Great job! ${next.instruction}`
 }
 
 // ==================================================
@@ -1285,6 +1849,8 @@ const treasure = {
       (settings.tasks.length * 20 + 30)
 
     startPet()
+
+    initAudio()
   },
 
   update(dt) {
@@ -1294,32 +1860,65 @@ const treasure = {
       0,
       effectTime - dt
     )
+
+    // Automatic animal sound throughout gameplay
+
+    updateAnimalSound(dt)
+  },
+
+  stopAudio() {
+    stopAnimalSound()
   },
 
   click(x, y) {
     if (finished) return
+
+    // Enable browser audio through user interaction
+
+    initAudio()
 
     const target = buttons.find(
       b => inside(x, y, b)
     )
 
     if (!target) {
-      G.clicks = Math.max(0, G.clicks - 1)
+      G.clicks = Math.max(
+        0,
+        G.clicks - 1
+      )
+
       return
     }
 
+    // NEXT ANIMAL
+
     if (target.id === 'next') {
-      G.clicks = Math.max(0, G.clicks - 1)
+      G.clicks = Math.max(
+        0,
+        G.clicks - 1
+      )
 
       if (!complete) return
 
+      stopAnimalSound()
+
       if (petIndex >= settings.pets - 1) {
         finished = true
+
         finishGame()
-      } else {
+      }
+
+      else {
         petIndex++
+
         startPet()
+
         buttons = []
+
+        initAudio()
+
+        animalTimer = 0.5
+
         sfx(700, .15, 'triangle')
       }
 
@@ -1327,7 +1926,11 @@ const treasure = {
     }
 
     if (complete || effectTime > .75) {
-      G.clicks = Math.max(0, G.clicks - 1)
+      G.clicks = Math.max(
+        0,
+        G.clicks - 1
+      )
+
       return
     }
 
